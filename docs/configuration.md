@@ -26,6 +26,7 @@ We can start with ingestion parameters like so:
 ```toml
 [[pathways]]
 type = "csv"
+metadata = { dataset = "example", version = 1 }
 ```
 
 | Name            | Description                           |
@@ -33,6 +34,9 @@ type = "csv"
 | type            | Set to "csv" here. See the help page for [apitofsim db prepare][apitofsim-db-prepare] for "legacy_glob". |
 | pathways_path   | A path, given either as absolute or relative to the .toml to the pathways CSV |
 | clusters_path   | A path, given either as absolute or relative to the .toml to the clusters CSV |
+| metadata        | Optional dictionary of metadata for this section (also supported for "legacy_glob"). |
+
+Each newly imported cluster stores this dictionary under `import_metadata` in its `import_info` JSON. If omitted, the key is absent. Reusing an existing identical cluster does not overwrite its import information.
 
 ### [[pathways.clusters]]
 
