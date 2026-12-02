@@ -66,6 +66,8 @@ def prepare(mode, config, database, db_type, ase, warm, foreign_keys):
     **Pathways**
     For pathways, you can specify the `type` as "legacy_glob" or "csv".
 
+    Both types support an optional metadata dictionary, stored under import_metadata in the import_info JSON of each newly imported cluster.
+
     The "legacy_glob" type imports pathways from the legacy .in files matching a glob pattern.
     The per-cluster data is then taken either from .dat files specified in the .in file or ORCA or Gaussian outputs files next to the .in file.
 
@@ -75,6 +77,7 @@ def prepare(mode, config, database, db_type, ase, warm, foreign_keys):
     type = "legacy_glob"
     # An optional prefix to add to the common names of all clusters imported here
     prefix = ""
+    metadata = { dataset = "example" }
     # A glob pattern to use to find .in files.
     # The wildcard * matches any number of characters, while ** can span directories.
     path = "/path/to/**/*.in"

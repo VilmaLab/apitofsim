@@ -20,7 +20,7 @@ def process_temperatures(temperatures):
         return numpy.array([to_kelvin_safe(x) for x in temperatures])
 
 
-def insert_parsed_pathway(db, pathway, *, prefix=None):
+def insert_parsed_pathway(db, pathway, *, prefix=None, metadata=None):
     from apitofsim.config import dump_to_raw
 
     ids = []
@@ -28,6 +28,8 @@ def insert_parsed_pathway(db, pathway, *, prefix=None):
         name = particle_info["name"]
         if prefix is not None:
             name = prefix + name
+        if metadata is not None:
+            particle_info = {**particle_info, "import_metadata": metadata}
         combined = particle_info["particle"]
         with ureg.context("boltzmann", "spectroscopy"):
             inserted, cluster_id = db.insert_cluster(
@@ -85,6 +87,14 @@ def ingest_tree(
                 ingest_ase=ingest_ase,
             )
         return
+    metadata = pathways.get("metadata")
+    if metadata is not None:
+        from tomlkit.items import Item
+
+        if isinstance(metadata, Item):
+            metadata = metadata.unwrap()
+        if not isinstance(metadata, dict):
+            raise ValueError("pathways.metadata must be a dictionary")
     if pathways["type"] == "legacy_glob":
         if ingest_ase:
             raise ValueError(
@@ -95,7 +105,9 @@ def ingest_tree(
         for pathway in parse_legacy_tree(
             pathways["path"], pathways["clusters"], path_base
         ):
-            insert_parsed_pathway(db, pathway, prefix=pathways.get("prefix"))
+            insert_parsed_pathway(
+                db, pathway, prefix=pathways.get("prefix"), metadata=metadata
+            )
     elif pathways["type"] == "csv":
         from apitofsim.ingest.csv import parse_csv_tree
 
@@ -110,4 +122,6 @@ def ingest_tree(
             descriptor=descriptor,
             ingest_ase=ingest_ase,
         ):
-            insert_parsed_pathway(db, pathway, prefix=pathways.get("prefix"))
+            insert_parsed_pathway(
+                db, pathway, prefix=pathways.get("prefix"), metadata=metadata
+            )
