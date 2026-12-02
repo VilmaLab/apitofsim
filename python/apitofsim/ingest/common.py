@@ -16,6 +16,7 @@ def import_source(
     path_base,
     *,
     ingest_ase=False,
+    include_full_qc_source=False,
 ):
     from ase.io import read as ase_read
 
@@ -52,6 +53,9 @@ def import_source(
                         result["ase"] = ase_read(f, format="orca-output")
                     except Exception as e:
                         result["ase"] = e
+                if include_full_qc_source:
+                    f.seek(0)
+                    result["src"] = f.read()
         elif method == "gaussian":
             from apitofsim.ingest.gaussian import parse_gaussian
 
@@ -63,6 +67,9 @@ def import_source(
                         result["ase"] = ase_read(f, format="gaussian-out")
                     except Exception as e:
                         result["ase"] = e
+                if include_full_qc_source:
+                    f.seek(0)
+                    result["src"] = f.read()
         else:
             assert method == "xyz"
             result = {}
@@ -87,6 +94,7 @@ def import_sources(
     path_base,
     *,
     ingest_ase=False,
+    include_full_qc_source=False,
     ignore_unicode_errors=False,
 ):
     sources = {}
@@ -100,6 +108,7 @@ def import_sources(
             cluster_info,
             path_base,
             ingest_ase=ingest_ase,
+            include_full_qc_source=include_full_qc_source,
         )
     return sources
 

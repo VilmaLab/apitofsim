@@ -35,6 +35,7 @@ metadata = { dataset = "example", version = 1 }
 | pathways_path   | A path, given either as absolute or relative to the .toml to the pathways CSV |
 | clusters_path   | A path, given either as absolute or relative to the .toml to the clusters CSV |
 | metadata        | Optional dictionary of metadata for this section (also supported for "legacy_glob"). |
+| include_full_qc_source | Optional boolean (default `false`). When `true`, store the entire ORCA and Gaussian output file contents as text in `import_info.sources.<source_name>.src`. Supported for both ingestion types; other sources are unaffected. This can substantially increase database size. |
 
 Each newly imported cluster stores this dictionary under `import_metadata` in its `import_info` JSON. If omitted, the key is absent. Reusing an existing identical cluster does not overwrite its import information.
 

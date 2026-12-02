@@ -54,7 +54,9 @@ def get_particle(config, particle):
 ingest_cluster_file_info = namedtuple("ingest_cluster_file_info", "prefix")
 
 
-def parse_legacy_one(filename, clusters, path_base=None):
+def parse_legacy_one(
+    filename, clusters, path_base=None, *, include_full_qc_source=False
+):
     import pathlib
     from contextlib import chdir
 
@@ -85,6 +87,7 @@ def parse_legacy_one(filename, clusters, path_base=None):
                         source_name,
                         ingest_cluster_file_info(prefix),
                         path_base,
+                        include_full_qc_source=include_full_qc_source,
                     )
             combined, provenance = combine_sources(sources, clusters)
             pathway.append(
@@ -98,7 +101,9 @@ def parse_legacy_one(filename, clusters, path_base=None):
     return pathway
 
 
-def parse_legacy_tree(path, clusters, path_base):
+def parse_legacy_tree(path, clusters, path_base, *, include_full_qc_source=False):
     filenames = glob(expanduser(path), recursive=True)
     for filename in filenames:
-        yield parse_legacy_one(filename, clusters, path_base)
+        yield parse_legacy_one(
+            filename, clusters, path_base, include_full_qc_source=include_full_qc_source
+        )

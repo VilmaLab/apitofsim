@@ -67,6 +67,7 @@ def prepare(mode, config, database, db_type, ase, warm, foreign_keys):
     For pathways, you can specify the `type` as "legacy_glob" or "csv".
 
     Both types support an optional metadata dictionary, stored under import_metadata in the import_info JSON of each newly imported cluster.
+    Set include_full_qc_source = true to also store the complete ORCA and Gaussian output text under the corresponding sources entry's src key (default: false).
 
     The "legacy_glob" type imports pathways from the legacy .in files matching a glob pattern.
     The per-cluster data is then taken either from .dat files specified in the .in file or ORCA or Gaussian outputs files next to the .in file.

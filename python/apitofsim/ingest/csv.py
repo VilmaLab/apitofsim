@@ -14,6 +14,7 @@ def parse_csv_tree(
     *,
     descriptor=None,
     ingest_ase=False,
+    include_full_qc_source=False,
 ):
 
     clusters_df = pandas.read_csv(expanduser(clusters_path))
@@ -31,6 +32,7 @@ def parse_csv_tree(
             cluster_info,  # pyright: ignore[reportAttributeAccessIssue]
             path_base,
             ingest_ase=ingest_ase,
+            include_full_qc_source=include_full_qc_source,
         )
         try:
             combined, provenance = combine_sources(
