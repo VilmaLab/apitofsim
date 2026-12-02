@@ -49,11 +49,22 @@ def insert_parsed_pathway(db, pathway, *, prefix=None, metadata=None):
 
 
 def ingest_legacy_one(
-    db: ClusterDatabase, filename, clusters, prefix=None, path_base=None
+    db: ClusterDatabase,
+    filename,
+    clusters,
+    prefix=None,
+    path_base=None,
+    *,
+    include_full_qc_source=False,
 ):
     from apitofsim.ingest.legacy import parse_legacy_one
 
-    pathway = parse_legacy_one(filename, clusters, path_base=path_base)
+    pathway = parse_legacy_one(
+        filename,
+        clusters,
+        path_base=path_base,
+        include_full_qc_source=include_full_qc_source,
+    )
     insert_parsed_pathway(db, pathway, prefix=prefix)
 
 
@@ -95,6 +106,7 @@ def ingest_tree(
             metadata = metadata.unwrap()
         if not isinstance(metadata, dict):
             raise ValueError("pathways.metadata must be a dictionary")
+    include_full_qc_source = pathways.get("include_full_qc_source", False)
     if pathways["type"] == "legacy_glob":
         if ingest_ase:
             raise ValueError(
@@ -103,7 +115,10 @@ def ingest_tree(
         from apitofsim.ingest.legacy import parse_legacy_tree
 
         for pathway in parse_legacy_tree(
-            pathways["path"], pathways["clusters"], path_base
+            pathways["path"],
+            pathways["clusters"],
+            path_base,
+            include_full_qc_source=include_full_qc_source,
         ):
             insert_parsed_pathway(
                 db, pathway, prefix=pathways.get("prefix"), metadata=metadata
@@ -121,6 +136,7 @@ def ingest_tree(
             current_path_base,
             descriptor=descriptor,
             ingest_ase=ingest_ase,
+            include_full_qc_source=include_full_qc_source,
         ):
             insert_parsed_pathway(
                 db, pathway, prefix=pathways.get("prefix"), metadata=metadata
