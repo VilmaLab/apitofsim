@@ -28,7 +28,7 @@ jobs:
       - uses: ./.github/actions/setup-vcpkg
 
       - name: Install the package with plotting and notebook extras
-        run: uv sync --no-editable --extra plot --extra notebooks
+        run: uv sync --no-editable --extra plot --extra notebooks --extra structures
 
       - name: Run basedpyright
         run: |

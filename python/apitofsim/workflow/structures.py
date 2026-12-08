@@ -43,7 +43,7 @@ def cluster_structures(connection, cluster_id):
 def structure_molecule(structure, coordinates, atoms=None):
     """Build an RDKit molecule using cluster coordinates or separated molecules."""
     from rdkit import Chem
-    from rdkit.Chem import AllChem
+    from rdkit.Chem import rdDistGeom
 
     mol = Chem.MolFromMolBlock(structure["graph"], removeHs=False)
     mol.RemoveAllConformers()
@@ -65,7 +65,7 @@ def structure_molecule(structure, coordinates, atoms=None):
             indices,
             strict=True,
         ):
-            if AllChem.EmbedMolecule(frag, randomSeed=42) != 0:
+            if rdDistGeom.EmbedMolecule(frag, randomSeed=42) != 0:
                 raise ValueError("Could not generate molecule coordinates")
             positions = frag.GetConformer().GetPositions()
             positions[:, 0] += offset - positions[:, 0].min()
