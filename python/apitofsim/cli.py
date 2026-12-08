@@ -1356,7 +1356,16 @@ def pathways(
     show_default=True,
     help="Include the built-in catalogue when matching molecule combinations.",
 )
-def annotations(config, output, pathway_index, molecules, include_well_known_molecules):
+@click.option(
+    "--max-ions",
+    type=click.IntRange(min=0),
+    default=1,
+    show_default=True,
+    help="Maximum number of charged molecule copies per cluster.",
+)
+def annotations(
+    config, output, pathway_index, molecules, include_well_known_molecules, max_ions
+):
     """Write annotations from a pathway TOML config or a CSV with name,xyz,charge.
 
     Unresolved clusters have a blank composition and a diagnostic on stderr.
@@ -1408,7 +1417,9 @@ def annotations(config, output, pathway_index, molecules, include_well_known_mol
             "No molecules to match. Supply a molecules.csv with --molecules or in the "
             "configuration, or explicitly select --include-well-known-molecules true."
         )
-    matcher = CatalogueMatcher(parts, molecules.parent if molecules else path.parent)
+    matcher = CatalogueMatcher(
+        parts, molecules.parent if molecules else path.parent, max_ions=max_ions
+    )
     rows = {}
     for name, atoms, charge in particles:
         expression, diagnostic = matcher.match(atoms, charge)
