@@ -315,3 +315,39 @@ You can use these models for plotting spectrograms like so:
 <code>
 <a href="../cli/#apitofsim-db-plot-spectrogram-many">apitofsim db plot spectrogram-many</a> --model-transmission=new_neg database.apitofsim spectrograms
 </code>
+
+### Cluster structure annotations 🤖
+
+Install the `structures` extra to prepare bond graphs during CSV ingestion.
+The optional table below uses paths relative to the cluster CSV. Each annotation
+row has the same `name` as one cluster. Catalogue rows have `id,common_name,formula,charge,smiles`.
+A blank SMILES supports a formula-only label.
+
+```toml
+[pathways.clusters.structures]
+molecules = "molecules.csv"
+annotations = "annotations.csv"
+infer_geometry = true
+allow_proximity = true
+variants = { label = "string", temperature_K = "number" }
+```
+
+```csv
+name,composition,label,temperature_K
+1A2D,1*acid+2*amine,,
+```
+
+Ordered terms refer to catalogue IDs. Variant columns can be strings, numbers
+or booleans. Geometry inference and proximity mapping are opt-in. The former
+matches explicit-H fragments against catalogue or pathway-product references
+and resolves remaining bond orders using the cluster charge. The latter fits
+nominal bonds to cluster coordinates across proton transfers. The SDF path in
+an optional `source_structure` column supplies explicit bonds for the imported
+coordinates. An optional `nominal_atom_map` path supplies a JSON array mapping
+each explicit-H nominal atom (RDKit order) to a zero-based ASE index.
+
+DuckDB stores labels and bond assignments. ASE stores the original cluster
+coordinates. Use `apitofsim.workflow.structures.cluster_annotations` for labels
+and `cluster_structures` for the available graphs, provenance and atom maps.
+Pass a graph to `structure_molecule` with `"cluster"` and its mapped ASE atoms,
+or `"molecule"` for independently embedded fragments arranged side by side.

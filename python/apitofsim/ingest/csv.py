@@ -26,6 +26,8 @@ def parse_csv_tree(
                 "Expected column 'name' in clusters CSV, but it was not found"
             )
         particle_name = cluster_info.name  # pyright: ignore[reportAttributeAccessIssue]
+        if particle_name in cluster_dict:
+            raise ValueError(f"Duplicate cluster name {particle_name}")
         sources = import_sources(
             clusters_config,
             particle_name,
@@ -59,6 +61,10 @@ def parse_csv_tree(
         }
 
     pathways_df = pandas.read_csv(expanduser(pathways_path))
+    if config := clusters_config.get("structures"):
+        from .structures import prepare_annotations
+
+        prepare_annotations(cluster_dict, pathways_df, config, path_base)
     # TODO: Validate columns of pathways_df
     for tpl in pathways_df.itertuples():
         for attr in ["parent", "product1", "product2"]:

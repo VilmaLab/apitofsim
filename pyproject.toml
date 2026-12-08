@@ -25,6 +25,7 @@ build-backend = "scikit_build_core.build"
 requires = ["scikit-build-core>=0.11", "nanobind==2.9.2"]
 
 [project.optional-dependencies]
+structures = ["molify>=0.2.1", "rdkit", "scipy", "networkx"]
 reflink = ["reflink>=0.2.2"]
 plot = [
     "matplotlib>=3.10.7",
