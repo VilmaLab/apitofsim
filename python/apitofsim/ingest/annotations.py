@@ -1,8 +1,10 @@
 """Generate reviewable composition annotations from names or isolated geometries."""
 
+import argparse
 import csv
 from collections import Counter
 from functools import cache
+from pathlib import Path
 
 import numpy as np
 from ase import Atoms
@@ -20,6 +22,20 @@ def write_annotations(stream, names, describe, variant_columns=()):
     writer.writeheader()
     for name in names:
         writer.writerow({"name": name, **describe(name)})
+
+
+def write_annotations_main(describe, variant_columns=()):
+    """Read names from the clusters CSV and write annotations to the output CSV."""
+    parser = argparse.ArgumentParser(description=write_annotations_main.__doc__)
+    parser.add_argument("clusters", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    with (
+        args.clusters.open(newline="") as src,
+        args.output.open("w", newline="") as out,
+    ):
+        names = (row["name"] for row in csv.DictReader(src))
+        write_annotations(out, names, describe, variant_columns)
 
 
 def reference_atoms(part, directory):

@@ -1,11 +1,8 @@
 """Generate nominal annotations from Besel's A/SA and charge naming convention."""
 
-import argparse
-import csv
 import re
-from pathlib import Path
 
-from apitofsim.ingest.annotations import write_annotations
+from apitofsim.ingest.annotations import write_annotations_main
 
 
 def describe(name):
@@ -31,13 +28,4 @@ def describe(name):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("clusters", type=Path)
-    parser.add_argument("output", type=Path)
-    args = parser.parse_args()
-    with (
-        args.clusters.open(newline="") as src,
-        args.output.open("w", newline="") as out,
-    ):
-        names = (row["name"] for row in csv.DictReader(src))
-        write_annotations(out, names, describe, ["label"])
+    write_annotations_main(describe, ["label"])

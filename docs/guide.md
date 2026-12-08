@@ -345,12 +345,11 @@ python examples/besel2020/generate_annotations.py test/data/besel/clusters.csv a
 ```
 
 For another convention, implement a function returning a composition and any
-variant fields, then pass it to the same writer. For names such as `3W_cold`:
+variant fields. The helper accepts the input and output CSV paths on the command line. For names such as `3W_cold`:
 
 ```python
-import csv
 import re
-from apitofsim.ingest.annotations import write_annotations
+from apitofsim.ingest.annotations import write_annotations_main
 
 def describe(name):
     match = re.fullmatch(r"([1-9]\d*)W_(cold|warm)", name)
@@ -358,8 +357,8 @@ def describe(name):
         raise ValueError(f"Unknown cluster name {name!r}")
     return {"composition": f"{match[1]}*water", "label": match[2]}
 
-with open("clusters.csv", newline="") as src, open("annotations.csv", "w", newline="") as out:
-    write_annotations(out, (r["name"] for r in csv.DictReader(src)), describe, ["label"])
+if __name__ == "__main__":
+    write_annotations_main(describe, ["label"])
 ```
 
 **From coordinates.** Select the zero-based CSV pathway dataset in the import
