@@ -325,10 +325,22 @@ def nominal_mapping(mol, atoms, allow_proximity):
         mapping.update(mappings[i, j])
     slots = list(parents)
     if slots:
-        for i, j in zip(
-            *linear_sum_assignment(distances[[mapping[parents[h]] for h in slots]]),
-            strict=True,
-        ):
+        sites = np.array([mapping[parents[h]] for h in slots])
+        costs = distances[sites]
+        rows, cols = linear_sum_assignment(costs)
+        best = costs[rows, cols].sum()
+        # Equivalent H slots on the same parent are interchangeable. If an
+        # equally good solution changes an H's parent, leave the map unresolved.
+        for i, j in zip(rows, cols, strict=True):
+            alternate = costs.copy()
+            alternate[sites == sites[i], j] = np.inf
+            try:
+                other = linear_sum_assignment(alternate)
+            except ValueError:
+                continue
+            if np.isclose(alternate[other].sum(), best, rtol=0, atol=1e-6):
+                return None, None
+        for i, j in zip(rows, cols, strict=True):
             mapping[slots[i]] = int(hs[j])
     return [mapping[i] for i in range(len(atoms))], "proximity"
 
