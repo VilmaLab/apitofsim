@@ -1,7 +1,7 @@
 import csv
-import io
 import os
 import runpy
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +11,7 @@ from ase import Atoms
 from click.testing import CliRunner
 
 pytest.importorskip("molify")
-from apitofsim.ingest.annotations import CatalogueMatcher, rigid_sse, write_annotations
+from apitofsim.ingest.annotations import CatalogueMatcher, rigid_sse
 from apitofsim.ingest.structures import catalogue
 
 
@@ -66,7 +66,7 @@ def test_rigid_fit_disallows_mirror_images():
     assert rigid_sse(xyz, xyz * [-1, 1, 1]) > 0.1
 
 
-def test_generators_on_besel(tmp_path):
+def test_generators_on_besel(tmp_path, monkeypatch):
     base = Path(os.environ["DATA_DIR"]) / "besel"
     output = tmp_path / "annotations.csv"
     result = CliRunner().invoke(
@@ -78,15 +78,19 @@ def test_generators_on_besel(tmp_path):
     assert len(values) == 7
     assert values["1A_1SA_neutral"] == "1*bisulfate+1*ammonium"
     example = Path(__file__).parents[1] / "examples/besel2020/generate_annotations.py"
-    stream = io.StringIO()
     describe = runpy.run_path(str(example))["describe"]
     assert describe("2A_2SA_T248_positive") == {
         "composition": "1*ammonium+1*ammonia+2*acid",
         "label": "T248",
     }
-    write_annotations(stream, values, describe, ["label"])
-    stream.seek(0)
-    nominal = {row["name"]: row["composition"] for row in csv.DictReader(stream)}
+    monkeypatch.setattr(
+        sys, "argv", [str(example), str(base / "clusters.csv"), str(output)]
+    )
+    runpy.run_path(str(example), run_name="__main__")
+    with output.open() as stream:
+        reader = csv.DictReader(stream)
+        assert reader.fieldnames == ["name", "composition", "label"]
+        nominal = {row["name"]: row["composition"] for row in reader}
     assert nominal["1A_1SA_neutral"] == "1*acid+1*ammonia"
     assert nominal.keys() == values.keys()
 
