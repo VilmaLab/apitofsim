@@ -1,5 +1,5 @@
-from collections import Counter
-from itertools import combinations
+from collections import Counter, defaultdict
+from itertools import combinations, combinations_with_replacement
 from typing import List, Optional, Tuple
 
 from ase import Atoms
@@ -33,6 +33,35 @@ def generate_common_names(paths):
     return result
 
 
+def _pair_sums(counters, pairs):
+    for i, j in pairs:
+        yield i, j, frozenset((counters[i] + counters[j]).items())
+
+
+def find_molecule_combinations(target, charge, counters, charges):
+    """Yield unordered catalogue multisets matching all elements and net charge."""
+    eligible = [i for i, counts in enumerate(counters) if counts and counts <= target]
+    pairs = defaultdict(list)
+    for i, j, signature in _pair_sums(
+        counters, combinations_with_replacement(eligible, 2)
+    ):
+        pairs[signature, charges[i] + charges[j]].append((i, j))
+    for i in eligible:
+        if counters[i] == target and charges[i] == charge:
+            yield (i,)
+
+    def visit(remaining, q, first):
+        for i, j in pairs.get((frozenset(remaining.items()), q), ()):
+            if i >= first:
+                yield (i, j)
+        for i in eligible:
+            if i >= first and counters[i] < remaining:
+                for tail in visit(remaining - counters[i], q - charges[i], i):
+                    yield (i, *tail)
+
+    yield from visit(target, charge, 0)
+
+
 def find_combination_triples(
     counters: List[Counter[str]],
     charges: Optional[List[int]],
@@ -50,8 +79,6 @@ def find_combination_triples(
     # Build a lookup from a frozen counter (i.e. a composition signature)
     # to the list of indices that share that composition.
     # This lets us do O(1) product lookups instead of scanning the whole list.
-    from collections import defaultdict
-
     composition_to_indices: dict[frozenset[tuple[str, int]], list[int]] = defaultdict(
         list
     )
@@ -62,11 +89,9 @@ def find_combination_triples(
     results: List[Tuple[int, int, int]] = []
 
     # Enumerate all pairs of potential reactants
-    for i, j in combinations(range(len(counters)), 2):
-        # The combined composition is the element-wise sum of both counters
-        combined = counters[i] + counters[j]
-        combined_key = frozenset(combined.items())
-
+    for i, j, combined_key in _pair_sums(
+        counters, combinations(range(len(counters)), 2)
+    ):
         # Check whether any Atoms object in our list matches the combined
         # composition (those would be the products)
         for k in composition_to_indices.get(combined_key, []):

@@ -1,0 +1,101 @@
+import csv
+import io
+import os
+import runpy
+from pathlib import Path
+
+import numpy as np
+import pytest
+from apitofsim.cli import cli
+from ase import Atoms
+from click.testing import CliRunner
+
+pytest.importorskip("molify")
+from apitofsim.ingest.annotations import CatalogueMatcher, rigid_sse, write_annotations
+from apitofsim.ingest.structures import catalogue
+
+
+def test_catalogue_policy_and_override(tmp_path):
+    path = tmp_path / "molecules.csv"
+    path.write_text("id,common_name,formula,charge,smiles\nwater,aqua,H2O,0,O\n")
+    assert set(catalogue(path)[0]) == {"water"}
+    assert "bisulfate" in catalogue()[0]
+    assert catalogue(None, False)[0] == {}
+    parts, templates, known = catalogue(path, True)
+    assert parts["bisulfate"]["charge"] == -1
+    assert parts["water"]["common_name"] == known["O"]["common_name"] == "aqua"
+    assert len(templates["H2O"]) == 1
+    with pytest.raises(ValueError, match="include_well_known"):
+        catalogue(None, "yes")
+
+
+def test_minimum_over_assignments_and_repeated_copies(tmp_path):
+    path = tmp_path / "molecules.csv"
+    path.write_text(
+        "id,common_name,formula,charge,smiles,xyz\n"
+        "short,short,H2,0,,short.xyz\nlong,long,H2,0,,long.xyz\n"
+    )
+    for name, length in [("short", 0.7), ("long", 1.5)]:
+        (tmp_path / f"{name}.xyz").write_text(f"2\n{name}\nH 0 0 0\nH {length} 0 0\n")
+    parts = catalogue(path)[0]
+    matcher = CatalogueMatcher(parts, tmp_path)
+    # Three independently translated and rotated molecules, interleaved atom order.
+    atoms = Atoms(
+        "H6",
+        positions=[
+            [10, 4, 0],
+            [1, 0, 0],
+            [0, 12, 0],
+            [1, 0.7, 0],
+            [10, 4, 1.5],
+            [0.7, 12, 0],
+        ],
+    )
+    assert matcher.match(atoms, 0) == ("2*short+1*long", None)
+    assert matcher.match(atoms, -1)[0] == ""
+    parts["alias"] = {**parts["long"], "id": "alias"}
+    result, diagnostic = CatalogueMatcher(parts, tmp_path).match(atoms, 0)
+    assert result == "" and "tied compositions" in diagnostic
+    parts["alias"].pop("xyz")
+    assert "missing reference" in CatalogueMatcher(parts, tmp_path).match(atoms, 0)[1]
+
+
+def test_rigid_fit_disallows_mirror_images():
+    xyz = np.array([[0, 0, 0], [2, 0, 0], [0, 1, 0], [0, 0, 3]])
+    assert rigid_sse(xyz, xyz + 5) == pytest.approx(0)
+    assert rigid_sse(xyz, xyz * [-1, 1, 1]) > 0.1
+
+
+def test_generators_on_besel(tmp_path):
+    base = Path(os.environ["DATA_DIR"]) / "besel"
+    output = tmp_path / "annotations.csv"
+    result = CliRunner().invoke(
+        cli, ["generate", "annotations", str(base / "config.toml"), str(output)]
+    )
+    assert result.exit_code == 0, result.exception
+    with output.open() as stream:
+        values = {row["name"]: row["composition"] for row in csv.DictReader(stream)}
+    assert len(values) == 7
+    assert values["1A_1SA_neutral"] == "1*bisulfate+1*ammonium"
+    example = Path(__file__).parents[1] / "examples/besel2020/generate_annotations.py"
+    stream = io.StringIO()
+    write_annotations(stream, values, runpy.run_path(str(example))["describe"])
+    stream.seek(0)
+    nominal = {row["name"]: row["composition"] for row in csv.DictReader(stream)}
+    assert nominal["1A_1SA_neutral"] == "1*ammonia+1*acid"
+    assert nominal.keys() == values.keys()
+
+
+def test_standalone_xyz_cli(tmp_path):
+    (tmp_path / "geometry.xyz").write_text("1\nion\nBr 0 0 0\n")
+    src = tmp_path / "clusters.csv"
+    src.write_text("name,xyz,charge\nion,geometry.xyz,-1\nunknown,geometry.xyz,0\n")
+    out = tmp_path / "out.csv"
+    result = CliRunner().invoke(cli, ["generate", "annotations", str(src), str(out)])
+    assert result.exit_code == 0, result.exception
+    assert "unknown: no match" in result.stderr
+    assert out.read_text().splitlines() == [
+        "name,composition",
+        "ion,1*bromide",
+        "unknown,",
+    ]
