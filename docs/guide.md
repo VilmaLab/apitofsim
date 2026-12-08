@@ -367,7 +367,7 @@ net charge. The command can run before the annotations or pathways CSV exists.
 
 ```sh
 apitofsim generate annotations config.toml suggested.csv --pathway-index 0
-apitofsim generate annotations config.toml suggested.csv --molecules molecules.csv --include-well-known-molecules true
+apitofsim generate annotations config.toml suggested.csv --molecules molecules.csv
 ```
 
 | CLI input | Example | Meaning |
@@ -375,10 +375,14 @@ apitofsim generate annotations config.toml suggested.csv --molecules molecules.c
 | `config`, `output` | `config.toml suggested.csv` | Input configuration and output annotation CSV. |
 | `--pathway-index` | `1` | Second entry in the pathways array. Defaults to zero. |
 | `--molecules` | `refs/molecules.csv` | Override the configured catalogue with a path relative to the working directory. |
-| `--include-well-known-molecules` | `true` | Override the configured policy with `auto`, `true` or `false`. |
+| `--include-well-known-molecules` | `false` | Defaults to `false` for generation, independently of the import policy. Use `true` to include built-ins or `auto` to include them only when no catalogue CSV is supplied. |
+
+For matching, supply a catalogue limited to the molecules expected in the experiment.
+Including the well-known catalogue is discouraged because it increases the risk of false positives:
+additional species can satisfy the same atom counts and charge and obtain a better geometry fit.
 
 With standalone XYZ files, the first argument can instead be a cluster CSV.
-Example `clusters.csv` for `apitofsim generate annotations clusters.csv suggested.csv`:
+Example `clusters.csv` for `apitofsim generate annotations clusters.csv suggested.csv --molecules molecules.csv`:
 
 ```csv
 name,xyz,charge

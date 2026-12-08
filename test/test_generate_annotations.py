@@ -70,7 +70,15 @@ def test_generators_on_besel(tmp_path, monkeypatch):
     base = Path(os.environ["DATA_DIR"]) / "besel"
     output = tmp_path / "annotations.csv"
     result = CliRunner().invoke(
-        cli, ["generate", "annotations", str(base / "config.toml"), str(output)]
+        cli,
+        [
+            "generate",
+            "annotations",
+            str(base / "config.toml"),
+            str(output),
+            "--include-well-known-molecules",
+            "true",
+        ],
     )
     assert result.exit_code == 0, result.exception
     with output.open() as stream:
@@ -101,10 +109,20 @@ def test_standalone_xyz_cli(tmp_path):
     src.write_text("name,xyz,charge\nion,geometry.xyz,-1\nunknown,geometry.xyz,0\n")
     out = tmp_path / "out.csv"
     result = CliRunner().invoke(cli, ["generate", "annotations", str(src), str(out)])
+    assert result.exit_code == 2
+    assert "No molecules to match" in result.stderr
+    molecules = tmp_path / "molecules.csv"
+    molecules.write_text(
+        "id,common_name,formula,charge,smiles\nbr,bromide,Br,-1,[Br-]\n"
+    )
+    result = CliRunner().invoke(
+        cli,
+        ["generate", "annotations", str(src), str(out), "--molecules", str(molecules)],
+    )
     assert result.exit_code == 0, result.exception
     assert "unknown: no match" in result.stderr
     assert out.read_text().splitlines() == [
         "name,composition",
-        "ion,1*bromide",
+        "ion,1*br",
         "unknown,",
     ]

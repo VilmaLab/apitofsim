@@ -1352,7 +1352,9 @@ def pathways(
 @click.option(
     "--include-well-known-molecules",
     type=click.Choice(["auto", "true", "false"]),
-    help="Override the configured built-in catalogue policy.",
+    default="false",
+    show_default=True,
+    help="Include the built-in catalogue when matching molecule combinations.",
 )
 def annotations(config, output, pathway_index, molecules, include_well_known_molecules):
     """Write annotations from a pathway TOML config or a CSV with name,xyz,charge.
@@ -1397,12 +1399,15 @@ def annotations(config, output, pathway_index, molecules, include_well_known_mol
         )
     if molecules is None and settings.get("molecules"):
         molecules = path.parent / settings["molecules"]
-    policy = settings.get("include_well_known_molecules", "auto")
-    if include_well_known_molecules is not None:
-        policy = {"true": True, "false": False, "auto": "auto"}[
-            include_well_known_molecules
-        ]
+    policy = {"true": True, "false": False, "auto": "auto"}[
+        include_well_known_molecules
+    ]
     parts, _, _ = catalogue(molecules, policy)
+    if not parts:
+        raise click.UsageError(
+            "No molecules to match. Supply a molecules.csv with --molecules or in the "
+            "configuration, or explicitly select --include-well-known-molecules true."
+        )
     matcher = CatalogueMatcher(parts, molecules.parent if molecules else path.parent)
     rows = {}
     for name, atoms, charge in particles:
