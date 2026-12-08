@@ -38,28 +38,39 @@ def _pair_sums(counters, pairs):
         yield i, j, frozenset((counters[i] + counters[j]).items())
 
 
-def find_molecule_combinations(target, charge, counters, charges):
-    """Yield unordered catalogue multisets matching all elements and net charge."""
-    eligible = [i for i, counts in enumerate(counters) if counts and counts <= target]
+def find_molecule_combinations(target, charge, counters, charges, *, max_ions=1):
+    """Yield multisets matching the elements and net charge with at most max_ions charged copies."""
+    if type(max_ions) is not int or max_ions < 0:
+        raise ValueError("max_ions must be a nonnegative integer")
+    is_ion = [q != 0 for q in charges]
+    eligible = [
+        i
+        for i, counts in enumerate(counters)
+        if counts and counts <= target and is_ion[i] <= max_ions
+    ]
     pairs = defaultdict(list)
     for i, j, signature in _pair_sums(
         counters, combinations_with_replacement(eligible, 2)
     ):
-        pairs[signature, charges[i] + charges[j]].append((i, j))
+        ions = is_ion[i] + is_ion[j]
+        if ions <= max_ions:
+            pairs[signature, charges[i] + charges[j]].append((i, j, ions))
     for i in eligible:
         if counters[i] == target and charges[i] == charge:
             yield (i,)
 
-    def visit(remaining, q, first):
-        for i, j in pairs.get((frozenset(remaining.items()), q), ()):
-            if i >= first:
+    def visit(remaining, q, first, ions_left):
+        for i, j, ions in pairs.get((frozenset(remaining.items()), q), ()):
+            if i >= first and ions <= ions_left:
                 yield (i, j)
         for i in eligible:
-            if i >= first and counters[i] < remaining:
-                for tail in visit(remaining - counters[i], q - charges[i], i):
+            if i >= first and is_ion[i] <= ions_left and counters[i] < remaining:
+                for tail in visit(
+                    remaining - counters[i], q - charges[i], i, ions_left - is_ion[i]
+                ):
                     yield (i, *tail)
 
-    yield from visit(target, charge, 0)
+    yield from visit(target, charge, 0, max_ions)
 
 
 def find_combination_triples(

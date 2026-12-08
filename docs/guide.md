@@ -374,6 +374,7 @@ apitofsim generate annotations config.toml suggested.csv --molecules molecules.c
 | --- | --- | --- |
 | `config`, `output` | `config.toml suggested.csv` | Input configuration and output annotation CSV. |
 | `--pathway-index` | `1` | Second entry in the pathways array. Defaults to zero. |
+| `--max-ions` | `2` | Maximum number of charged constituent copies per cluster. Defaults to `1`. Use `0` for neutral constituents only or `2` to allow a pair of ions. |
 | `--molecules` | `refs/molecules.csv` | Override the configured catalogue with a path relative to the working directory. |
 | `--include-well-known-molecules` | `false` | Defaults to `false` for generation, independently of the import policy. Use `true` to include built-ins or `auto` to include them only when no catalogue CSV is supplied. |
 
@@ -396,7 +397,9 @@ water_monomer,water.xyz,0
 | `charge` | `0` | Integer net charge. |
 
 The matcher extends the element-count search used for fragmentation pairs to
-arbitrary numbers of molecule copies and enforces the cluster charge. For each
+arbitrary numbers of molecule copies. It checks element counts, net charge and the
+ion limit before fitting any coordinates. Each copy of a charged molecule counts
+as one ion, including a molecule with charge +2 or −2. For each
 candidate composition it assigns every cluster atom exactly once to a reference
 atom of the same element. Each molecule can translate and rotate independently.
 The score is the minimum sum of squared atom displacements (Å²) over all such
@@ -409,8 +412,9 @@ The command writes a unique minimum to the composition column. A tie within
 1e-8 Å², no matching stoichiometry, or a candidate without reference coordinates
 leaves the composition blank and prints a diagnostic. Review the suggestions
 before using the file as `annotations`. For the Besel fixture `1A_1SA_neutral`,
-the name describes sulfuric acid and ammonia. The coordinate fit with the built-in
-catalogue prefers bisulfate and ammonium, consistent with proton transfer.
+the default limit admits sulfuric acid and ammonia. With the built-in catalogue
+and `--max-ions 2`, the coordinate fit prefers bisulfate and ammonium.
+Both compositions satisfy the elemental formula and net charge.
 
 DuckDB holds labels and bond assignments. ASE holds the cluster coordinates.
 Use `apitofsim.workflow.structures.cluster_annotations` for labels and

@@ -2,11 +2,13 @@ import csv
 import os
 import runpy
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
 import pytest
 from apitofsim.cli import cli
+from apitofsim.generate import find_molecule_combinations
 from ase import Atoms
 from click.testing import CliRunner
 
@@ -27,6 +29,24 @@ def test_catalogue_policy_and_override(tmp_path):
     assert len(templates["H2O"]) == 1
     with pytest.raises(ValueError, match="include_well_known"):
         catalogue(None, "yes")
+
+
+def test_max_ions_counts_charged_copies_before_fitting():
+    counters = [Counter(S=1, O=4), Counter(Na=1), Counter(He=1)]
+    charges = [-2, 1, 0]
+
+    def combos(target, charge, **kwargs):
+        return list(
+            find_molecule_combinations(target, charge, counters, charges, **kwargs)
+        )
+
+    assert combos(counters[0], -2) == [(0,)]
+    assert combos(counters[0], -2, max_ions=0) == []
+    assert combos(counters[2], 0, max_ions=0) == [(2,)]
+    salt = Counter(S=1, O=4, Na=2)
+    assert combos(salt, 0, max_ions=2) == []
+    assert combos(salt, 0, max_ions=3) == [(0, 1, 1)]
+    assert combos(salt, 1, max_ions=3) == []
 
 
 def test_minimum_over_assignments_and_repeated_copies(tmp_path):
@@ -69,17 +89,20 @@ def test_rigid_fit_disallows_mirror_images():
 def test_generators_on_besel(tmp_path, monkeypatch):
     base = Path(os.environ["DATA_DIR"]) / "besel"
     output = tmp_path / "annotations.csv"
-    result = CliRunner().invoke(
-        cli,
-        [
-            "generate",
-            "annotations",
-            str(base / "config.toml"),
-            str(output),
-            "--include-well-known-molecules",
-            "true",
-        ],
-    )
+    args = [
+        "generate",
+        "annotations",
+        str(base / "config.toml"),
+        str(output),
+        "--include-well-known-molecules",
+        "true",
+    ]
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code == 0, result.exception
+    with output.open() as stream:
+        values = {row["name"]: row["composition"] for row in csv.DictReader(stream)}
+    assert values["1A_1SA_neutral"] == "1*acid+1*ammonia"
+    result = CliRunner().invoke(cli, [*args, "--max-ions", "2"])
     assert result.exit_code == 0, result.exception
     with output.open() as stream:
         values = {row["name"]: row["composition"] for row in csv.DictReader(stream)}

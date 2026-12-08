@@ -141,7 +141,8 @@ def combination_score(combination, options, budget):
 class CatalogueMatcher:
     """Rank stoichiometric candidates by independent rigid molecule fits."""
 
-    def __init__(self, parts, directory):
+    def __init__(self, parts, directory, *, max_ions=1):
+        self.max_ions = max_ions
         self.parts = list(parts.values())
         self.counts = [Counter(Formula(p["formula"]).count()) for p in self.parts]
         self.charges = [p["charge"] for p in self.parts]
@@ -154,11 +155,18 @@ class CatalogueMatcher:
             raise ValueError("Expected finite cluster coordinates")
         candidates = list(
             find_molecule_combinations(
-                atoms_to_counter(atoms), charge, self.counts, self.charges
+                atoms_to_counter(atoms),
+                charge,
+                self.counts,
+                self.charges,
+                max_ions=self.max_ions,
             )
         )
         if not candidates:
-            return "", "no match for formula and charge"
+            return (
+                "",
+                f"no match for formula and charge with at most {self.max_ions} ions",
+            )
         needed = sorted({i for c in candidates for i in c})
         for i in needed:
             if i not in self.references:
