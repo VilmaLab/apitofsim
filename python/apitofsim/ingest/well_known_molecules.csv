@@ -1,0 +1,13 @@
+id,common_name,formula,charge,smiles
+bisulfate,bisulfate,HSO4,-1,O=S(=O)([O-])O
+acid,sulfuric acid,H2SO4,0,O=S(=O)(O)O
+sulfate,sulfate,SO4,-2,O=S(=O)([O-])[O-]
+amine,dimethylamine,(CH3)2NH,0,CNC
+dimethylammonium,dimethylammonium,(CH3)2NH2,1,C[NH2+]C
+ammonia,ammonia,NH3,0,N
+ammonium,ammonium,NH4,1,[NH4+]
+bromide,bromide,Br,-1,[Br-]
+water,water,H2O,0,O
+isopooh,"1,2-isopooh",C5H10O3,0,C=CC(C)(CO)OO
+nitrate,nitrate,NO3,-1,[O-][N+](=O)[O-]
+hom,HOM,C10H16O8,0,

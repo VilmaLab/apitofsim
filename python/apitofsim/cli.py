@@ -1332,5 +1332,87 @@ def pathways(
             out.write(f"{name},{path}\n")
 
 
+@generate.command(short_help="Infer composition annotations from a molecule catalogue")
+@click.argument(
+    "config", type=click.Path(exists=True, dir_okay=False, path_type=pathlib.Path)
+)
+@click.argument("output", type=click.Path(dir_okay=False, path_type=pathlib.Path))
+@click.option(
+    "--pathway-index",
+    type=click.IntRange(min=0),
+    default=0,
+    show_default=True,
+    help="Zero-based index into the configuration's pathways array.",
+)
+@click.option(
+    "--molecules",
+    type=click.Path(exists=True, dir_okay=False, path_type=pathlib.Path),
+    help="Override the configured catalogue CSV.",
+)
+@click.option(
+    "--include-well-known-molecules",
+    type=click.Choice(["auto", "true", "false"]),
+    help="Override the configured built-in catalogue policy.",
+)
+def annotations(config, output, pathway_index, molecules, include_well_known_molecules):
+    """Write annotations from a pathway TOML config or a CSV with name,xyz,charge.
+
+    Unresolved clusters have a blank composition and a diagnostic on stderr.
+    """
+    import tomllib
+
+    from apitofsim.ingest.annotations import CatalogueMatcher, write_annotations
+    from apitofsim.ingest.csv import read_clusters
+    from apitofsim.ingest.structures import catalogue
+
+    if config.suffix.lower() == ".csv":
+        from ase.io import read
+
+        from apitofsim.ingest.structures import indexed_csv
+
+        path = config
+        settings = {}
+        if pathway_index:
+            raise click.UsageError("--pathway-index applies to TOML configurations")
+        particles = (
+            (name, read(path.parent / row["xyz"], format="xyz"), int(row["charge"]))
+            for name, row in indexed_csv(path, "name").items()
+        )
+    else:
+        with config.open("rb") as stream:
+            segments = tomllib.load(stream)["pathways"]
+        if pathway_index >= len(segments) or segments[pathway_index]["type"] != "csv":
+            raise click.UsageError(
+                "Select an existing CSV pathway dataset with --pathway-index"
+            )
+        segment = segments[pathway_index]
+        path = config.parent / segment["clusters_path"]
+        settings = segment["clusters"].get("structures", {})
+        clusters = read_clusters(
+            path, segment["clusters"], path.parent, ingest_ase=True
+        )
+        particles = (
+            (name, c["particle"]["ase"], c["particle"]["charge"])
+            for name, c in clusters.items()
+        )
+    if molecules is None and settings.get("molecules"):
+        molecules = path.parent / settings["molecules"]
+    policy = settings.get("include_well_known_molecules", "auto")
+    if include_well_known_molecules is not None:
+        policy = {"true": True, "false": False, "auto": "auto"}[
+            include_well_known_molecules
+        ]
+    parts, _, _ = catalogue(molecules, policy)
+    matcher = CatalogueMatcher(parts, molecules.parent if molecules else path.parent)
+    rows = {}
+    for name, atoms, charge in particles:
+        expression, diagnostic = matcher.match(atoms, charge)
+        if diagnostic:
+            click.echo(f"{name}: {diagnostic}", err=True)
+        rows[name] = {"composition": expression}
+    with output.open("w", newline="") as stream:
+        write_annotations(stream, rows, rows.__getitem__)
+
+
 if __name__ == "__main__":
     cli()

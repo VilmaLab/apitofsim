@@ -6,8 +6,7 @@ import pandas
 from .common import CombineError, combine_sources, import_sources
 
 
-def parse_csv_tree(
-    pathways_path,
+def read_clusters(
     clusters_path,
     clusters_config,
     path_base,
@@ -16,7 +15,6 @@ def parse_csv_tree(
     ingest_ase=False,
     include_full_qc_source=False,
 ):
-
     clusters_df = pandas.read_csv(expanduser(clusters_path))
     # TODO: Validate columns of clusters_df
     cluster_dict: dict[str, Any] = {}
@@ -60,6 +58,28 @@ def parse_csv_tree(
             "provenance": provenance,
         }
 
+    return cluster_dict
+
+
+def parse_csv_tree(
+    pathways_path,
+    clusters_path,
+    clusters_config,
+    path_base,
+    *,
+    descriptor=None,
+    ingest_ase=False,
+    include_full_qc_source=False,
+):
+
+    cluster_dict = read_clusters(
+        clusters_path,
+        clusters_config,
+        path_base,
+        descriptor=descriptor,
+        ingest_ase=ingest_ase,
+        include_full_qc_source=include_full_qc_source,
+    )
     pathways_df = pandas.read_csv(expanduser(pathways_path))
     if config := clusters_config.get("structures"):
         from .structures import prepare_annotations

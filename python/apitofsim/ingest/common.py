@@ -28,7 +28,7 @@ def import_source(
 
     if method in ("orca", "gaussian", "xyz"):
         if hasattr(cluster_info, source_name):
-            path = getattr(cluster_info, source_name)
+            path = path_base / getattr(cluster_info, source_name)
         elif hasattr(cluster_info, "prefix"):
             extension = source["append_to_common_prefix"]
             path = path_base / (cluster_info.prefix + extension)

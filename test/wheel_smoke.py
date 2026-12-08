@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from importlib.resources import files
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -9,6 +10,7 @@ import apitofsim
 import pyarrow as pa
 from apitofsim.recording import RecordingTransaction
 
+assert files("apitofsim.ingest").joinpath("well_known_molecules.csv").is_file()
 assert apitofsim.precompute_mesh(100.0, 1.0, quantities_strict=False).size == 100
 with TemporaryDirectory() as directory:
     cli = subprocess.run(

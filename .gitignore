@@ -56,6 +56,7 @@ __marimo__/
 
 # Generated reports and plots
 *.csv
+!/python/apitofsim/ingest/well_known_molecules.csv
 *.png
 *.svg
 *.bin

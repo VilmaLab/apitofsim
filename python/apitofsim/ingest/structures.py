@@ -4,6 +4,7 @@ import csv
 import json
 import re
 from collections import Counter, defaultdict
+from importlib.resources import files
 
 import networkx as nx
 import numpy as np
@@ -195,8 +196,17 @@ def indexed_csv(path, key):
         return rows
 
 
-def catalogue(path):
-    parts = indexed_csv(path, "id")
+def catalogue(path=None, include_well_known_molecules="auto"):
+    if include_well_known_molecules == "auto":
+        include_well_known_molecules = path is None
+    if type(include_well_known_molecules) is not bool:
+        raise ValueError('include_well_known_molecules must be true, false or "auto"')
+    parts = {}
+    if include_well_known_molecules:
+        builtin = files(__package__).joinpath("well_known_molecules.csv")
+        parts.update(indexed_csv(builtin, "id"))
+    if path is not None:
+        parts.update(indexed_csv(path, "id"))
     templates = defaultdict(list)
     known = {}
     for part in parts.values():
@@ -346,7 +356,10 @@ def nominal_mapping(mol, atoms, allow_proximity):
 
 
 def prepare_annotations(clusters, pathways, config, base):
-    parts, templates, known = catalogue(base / config["molecules"])
+    parts, templates, known = catalogue(
+        base / config["molecules"] if config.get("molecules") else None,
+        config.get("include_well_known_molecules", "auto"),
+    )
     rows = indexed_csv(base / config["annotations"], "name")
     if clusters.keys() != rows.keys():
         raise ValueError(
@@ -408,33 +421,11 @@ def prepare_annotations(clusters, pathways, config, base):
                 structures["constituents"] = record(
                     mol, labels, "catalogue", mapping, method
                 )
-            if atoms is not None and (
-                row.get("source_structure") or config.get("infer_geometry", False)
-            ):
-                if row.get("source_structure"):
-                    mol = Chem.MolFromMolFile(
-                        str(base / row["source_structure"]), removeHs=False
-                    )
-                    if mol is None:
-                        raise ValueError("Invalid source structure")
-                    validate_map(list(range(len(atoms))), atoms, mol)
-                    if not np.allclose(
-                        mol.GetConformer().GetPositions(),
-                        atoms.positions,
-                        atol=1e-4,
-                        rtol=0,
-                    ):
-                        raise ValueError(
-                            "Source structure coordinates disagree with cluster atom order"
-                        )
-                    method = "supplied"
-                else:
-                    refs = [
-                        resolved[n] for n in sorted(products[name]) if n in resolved
-                    ]
-                    structure = infer_structure(atoms, charge, templates, refs)
-                    mol = molecule_from_structure(atoms, structure, charge)
-                    method = "geometry inference"
+            if atoms is not None and config.get("infer_geometry", False):
+                refs = [resolved[n] for n in sorted(products[name]) if n in resolved]
+                structure = infer_structure(atoms, charge, templates, refs)
+                mol = molecule_from_structure(atoms, structure, charge)
+                method = "geometry inference"
                 frag_labels = fragment_labels(mol, known)
                 validate_constituents(atoms, frag_labels, charge)
                 resolved[name] = mol

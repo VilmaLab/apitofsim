@@ -250,6 +250,171 @@ primary keys and other constraints remain enabled in either case.
 Run `apitofsim db check-integrity database.apitofsim` after ingestion or simulation and
 before using reports to detect orphan rows.
 
+### Cluster structure annotations 🤖
+
+Install the `structures` extra to import annotations or generate them from geometry.
+Use `apitofsim db prepare create --ase config.toml database.apitofsim` to retain
+the cluster coordinates. Add the following table to the relevant CSV pathway dataset.
+
+```toml
+[pathways.clusters.structures]
+annotations = "annotations.csv"
+molecules = "molecules.csv"
+include_well_known_molecules = true
+infer_geometry = true
+allow_proximity = false
+variants = { label = "string", temperature_K = "number", measured = "boolean" }
+```
+
+| Configuration field | Default | Example | Meaning |
+| --- | --- | --- | --- |
+| `annotations` | Required in this table | `"annotations.csv"` | One row per cluster name. Paths in this table are relative to the cluster CSV. |
+| `molecules` | Omitted | `"molecules.csv"` | Dataset-specific molecule catalogue. |
+| `include_well_known_molecules` | `"auto"` | `true` | In auto mode, use the built-in catalogue if the dataset omits `molecules`. With `true`, load built-ins first, then replace whole rows by matching ID from the supplied CSV. With `false`, use only supplied rows. |
+| `infer_geometry` | `false` | `true` | Infer covalent fragments from ASE coordinates and use catalogue templates, pathway products and remaining cluster charge to assign bond orders. |
+| `allow_proximity` | `false` | `true` | Allow a proximity-based nominal hydrogen assignment when whole-fragment mapping fails. Requires compatible heavy-atom skeletons. An unresolved map leaves molecule coordinates available. |
+| `variants` | Empty table | `{ label = "string" }` | Declare extra annotation columns to store as typed JSON fields. Types are `string`, `number` and `boolean`. |
+
+#### Catalogue and annotation files
+
+The packaged `well_known_molecules.csv` includes, for example:
+
+```csv
+id,common_name,formula,charge,smiles
+acid,sulfuric acid,H2SO4,0,O=S(=O)(O)O
+bisulfate,bisulfate,HSO4,-1,O=S(=O)([O-])O
+water,water,H2O,0,O
+```
+
+A dataset can override the water reference and add sodium in `molecules.csv`:
+
+```csv
+id,common_name,formula,charge,smiles,xyz
+water,water,H2O,0,O,water.xyz
+sodium,sodium ion,Na,1,[Na+],
+```
+
+| Catalogue column | Example | Meaning |
+| --- | --- | --- |
+| `id` | `water` | Unique identifier used in composition expressions. Use letters, digits, underscores or hyphens. |
+| `common_name` | `water` | Display name. |
+| `formula` | `H2O` | ASE formula, including hydrogens. |
+| `charge` | `0` | Integer net charge in elementary charge units. |
+| `smiles` | `O` | Molecule graph including its protonation state. Leave the cell blank for a formula-only label. |
+| `xyz` | `water.xyz` | Optional isolated reference for the coordinate matcher, relative to the catalogue CSV. Element counts must match the formula. |
+
+Example `water.xyz` (ångströms):
+
+```text
+3
+water
+O 0.000 0.000 0.000
+H 0.957 0.000 0.000
+H -0.240 0.927 0.000
+```
+
+Example `annotations.csv` for two cluster rows:
+
+```csv
+name,composition,nominal_atom_map,label,temperature_K,measured
+water_monomer,1*water,water-map.json,,298.15,true
+hydrated_sodium,1*sodium+2*water,,isomer A,,false
+```
+
+| Annotation column | Example | Meaning |
+| --- | --- | --- |
+| `name` | `water_monomer` | Exact name in the cluster CSV. Provide each name once, including unresolved rows. |
+| `composition` | `1*sodium+2*water` | Ordered positive integer counts and catalogue IDs. Totals must agree with the cluster charge and available atom counts. A blank cell leaves the nominal composition unresolved. |
+| `nominal_atom_map` | `water-map.json` | Optional JSON file relative to the cluster CSV. Each entry gives the zero-based ASE index of the corresponding explicit-H nominal atom, in RDKit order for the declared composition. |
+| Any declared variant | `label=isomer A`, `temperature_K=298.15`, `measured=true` | Use the configured column name. Blank cells omit the field. Numbers and booleans use JSON syntax. |
+
+For a nominal O,H,H order and a cluster H,O,H order, `water-map.json` contains:
+
+```json
+[1, 0, 2]
+```
+
+#### Generating annotations
+
+**From names.** Use this when the naming convention encodes the nominal
+constituents. The runnable example parses the Besel counts and charge suffix
+and writes one row per cluster:
+
+```sh
+python examples/besel2020/generate_annotations.py test/data/besel/clusters.csv annotations.csv
+```
+
+For another convention, implement a function returning a composition and any
+variant fields, then pass it to the same writer. For names such as `3W_cold`:
+
+```python
+import csv
+import re
+from apitofsim.ingest.annotations import write_annotations
+
+def describe(name):
+    match = re.fullmatch(r"([1-9]\d*)W_(cold|warm)", name)
+    if not match:
+        raise ValueError(f"Unknown cluster name {name!r}")
+    return {"composition": f"{match[1]}*water", "label": match[2]}
+
+with open("clusters.csv", newline="") as src, open("annotations.csv", "w", newline="") as out:
+    write_annotations(out, (r["name"] for r in csv.DictReader(src)), describe, ["label"])
+```
+
+**From coordinates.** Select the zero-based CSV pathway dataset in the import
+configuration. Its cluster CSV and source settings supply the coordinates and
+net charge. The command can run before the annotations or pathways CSV exists.
+
+```sh
+apitofsim generate annotations config.toml suggested.csv --pathway-index 0
+apitofsim generate annotations config.toml suggested.csv --molecules molecules.csv --include-well-known-molecules true
+```
+
+| CLI input | Example | Meaning |
+| --- | --- | --- |
+| `config`, `output` | `config.toml suggested.csv` | Input configuration and output annotation CSV. |
+| `--pathway-index` | `1` | Second entry in the pathways array. Defaults to zero. |
+| `--molecules` | `refs/molecules.csv` | Override the configured catalogue with a path relative to the working directory. |
+| `--include-well-known-molecules` | `true` | Override the configured policy with `auto`, `true` or `false`. |
+
+With standalone XYZ files, the first argument can instead be a cluster CSV.
+Example `clusters.csv` for `apitofsim generate annotations clusters.csv suggested.csv`:
+
+```csv
+name,xyz,charge
+water_monomer,water.xyz,0
+```
+
+| Standalone cluster column | Example | Meaning |
+| --- | --- | --- |
+| `name` | `water_monomer` | Unique name copied to the output CSV. |
+| `xyz` | `water.xyz` | Cluster coordinates relative to this CSV. |
+| `charge` | `0` | Integer net charge. |
+
+The matcher extends the element-count search used for fragmentation pairs to
+arbitrary numbers of molecule copies and enforces the cluster charge. For each
+candidate composition it assigns every cluster atom exactly once to a reference
+atom of the same element. Each molecule can translate and rotate independently.
+The score is the minimum sum of squared atom displacements (Å²) over all such
+assignments and rigid fits. References come from the supplied XYZ or one
+reproducible explicit-hydrogen RDKit conformer per SMILES. Flexible molecules
+can benefit from supplying a representative isolated geometry. Exact matching
+can be expensive for large clusters with many repeated elements.
+
+The command writes a unique minimum to the composition column. A tie within
+1e-8 Å², no matching stoichiometry, or a candidate without reference coordinates
+leaves the composition blank and prints a diagnostic. Review the suggestions
+before using the file as `annotations`. For the Besel fixture `1A_1SA_neutral`,
+the name describes sulfuric acid and ammonia. The coordinate fit with the built-in
+catalogue prefers bisulfate and ammonium, consistent with proton transfer.
+
+DuckDB holds labels and bond assignments. ASE holds the cluster coordinates.
+Use `apitofsim.workflow.structures.cluster_annotations` for labels and
+`cluster_structures` for graphs, provenance and atom maps. Pass a graph to
+`structure_molecule` with `"cluster"` and its mapped ASE atoms, or `"molecule"`
+for independently embedded fragments arranged side by side.
+
 ## Running the simulation
 
 Depending on your parameters and the number of pathways, the simulation can take from minutes to hours to run.
@@ -315,39 +480,3 @@ You can use these models for plotting spectrograms like so:
 <code>
 <a href="../cli/#apitofsim-db-plot-spectrogram-many">apitofsim db plot spectrogram-many</a> --model-transmission=new_neg database.apitofsim spectrograms
 </code>
-
-### Cluster structure annotations 🤖
-
-Install the `structures` extra to prepare bond graphs during CSV ingestion.
-The optional table below uses paths relative to the cluster CSV. Each annotation
-row has the same `name` as one cluster. Catalogue rows have `id,common_name,formula,charge,smiles`.
-A blank SMILES supports a formula-only label.
-
-```toml
-[pathways.clusters.structures]
-molecules = "molecules.csv"
-annotations = "annotations.csv"
-infer_geometry = true
-allow_proximity = true
-variants = { label = "string", temperature_K = "number" }
-```
-
-```csv
-name,composition,label,temperature_K
-1A2D,1*acid+2*amine,,
-```
-
-Ordered terms refer to catalogue IDs. Variant columns can be strings, numbers
-or booleans. Geometry inference and proximity mapping are opt-in. The former
-matches explicit-H fragments against catalogue or pathway-product references
-and resolves remaining bond orders using the cluster charge. The latter fits
-nominal bonds to cluster coordinates across proton transfers. The SDF path in
-an optional `source_structure` column supplies explicit bonds for the imported
-coordinates. An optional `nominal_atom_map` path supplies a JSON array mapping
-each explicit-H nominal atom (RDKit order) to a zero-based ASE index.
-
-DuckDB stores labels and bond assignments. ASE stores the original cluster
-coordinates. Use `apitofsim.workflow.structures.cluster_annotations` for labels
-and `cluster_structures` for the available graphs, provenance and atom maps.
-Pass a graph to `structure_molecule` with `"cluster"` and its mapped ASE atoms,
-or `"molecule"` for independently embedded fragments arranged side by side.
