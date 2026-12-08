@@ -21,3 +21,23 @@ create table pathway (
     foreign key (product1_id) references cluster (id),
     foreign key (product2_id) references cluster (id)
 );
+
+create table cluster_annotation (
+    cluster_id integer primary key,
+    constituents json not null,
+    variant json not null,
+    foreign key (cluster_id) references cluster (id)
+);
+
+create table cluster_structure (
+    cluster_id integer not null,
+    basis varchar not null check (basis in ('constituents', 'geometry')),
+    graph varchar not null,
+    constituents json not null,
+    provenance json not null,
+    ase_id integer,
+    atom_map integer[],
+    primary key (cluster_id, basis),
+    check ((ase_id is null) = (atom_map is null)),
+    foreign key (cluster_id) references cluster (id)
+);
