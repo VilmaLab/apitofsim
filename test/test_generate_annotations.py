@@ -79,10 +79,15 @@ def test_generators_on_besel(tmp_path):
     assert values["1A_1SA_neutral"] == "1*bisulfate+1*ammonium"
     example = Path(__file__).parents[1] / "examples/besel2020/generate_annotations.py"
     stream = io.StringIO()
-    write_annotations(stream, values, runpy.run_path(str(example))["describe"])
+    describe = runpy.run_path(str(example))["describe"]
+    assert describe("2A_2SA_T248_positive") == {
+        "composition": "1*ammonium+1*ammonia+2*acid",
+        "label": "T248",
+    }
+    write_annotations(stream, values, describe, ["label"])
     stream.seek(0)
     nominal = {row["name"]: row["composition"] for row in csv.DictReader(stream)}
-    assert nominal["1A_1SA_neutral"] == "1*ammonia+1*acid"
+    assert nominal["1A_1SA_neutral"] == "1*acid+1*ammonia"
     assert nominal.keys() == values.keys()
 
 
