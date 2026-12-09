@@ -179,6 +179,21 @@ def test_plot_label_choice(tmp_path, monkeypatch, single_pathway):
         default = get_intensities(db, **args)
         named = get_intensities(db, **args, structure_names=True)
         keys = ["parent_id", "product_name"]
+        for show_names, expected in ((False, default), (True, named)):
+            identified = get_intensities(
+                db, **args, structure_names=show_names, include_product_id=True
+            )
+            assert_frame_equal(
+                identified.drop(columns="product_id").sort_values(
+                    keys, ignore_index=True
+                ),
+                expected.sort_values(keys, ignore_index=True),
+            )
+            ids = {"first": 1, "second": 2, "fragment": 3, "neutral": 4}
+            assert (
+                identified.product_id.tolist()
+                == identified.product_name.map(ids).tolist()
+            )
         assert_frame_equal(
             default.sort_values(keys, ignore_index=True),
             named.drop(columns="product_label").sort_values(keys, ignore_index=True),
