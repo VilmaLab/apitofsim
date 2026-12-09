@@ -123,3 +123,115 @@ def test_singlepathway_fragmentation_intensity(counts, expected):
             expected
         )
         assert spectrum.intensity.sum() == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("single_pathway", [True, False])
+def test_plot_label_choice(tmp_path, monkeypatch, single_pathway):
+    pytest.importorskip("holoviews")
+    pytest.importorskip("textalloc")
+    from apitofsim.cli import cli
+    from apitofsim.plotting.spectrogram import get_intensities
+    from click.testing import CliRunner
+    from matplotlib.figure import Figure
+    from pandas.testing import assert_frame_equal
+
+    path = tmp_path / "plots.apitofsim"
+    with ExperimentDatabase(path) as db:
+        db.create_tables()
+        for name, mass, charge in [
+            ("first", 150, -1),
+            ("second", 150, -1),
+            ("fragment", 90, -1),
+            ("neutral", 60, 0),
+        ]:
+            db.insert_cluster(name, mass, charge, 0, [1, 1, 1], [])
+        mode = (
+            SimulationMode.PATHWAY_AT_A_TIME
+            if single_pathway
+            else SimulationMode.SINGLE_CLUSTER
+        )
+        run = db.insert_run(db.insert_config("plots", "{}"), simulation_mode=mode)
+        for cluster in (1, 2):
+            db.db.execute(
+                """
+                insert into cluster_structure (cluster_id,basis,graph,constituents,provenance)
+                values (?, 'constituents', '', '[{"formula":"HSO4","count":1,"charge":-1}]', '{}')
+            """,
+                [cluster],
+            )
+            db.insert_pathway(cluster, 3, 4)
+            db.record_result(
+                run,
+                SimpleNamespace(
+                    nwarnings=0,
+                    n_escaped_total=5,
+                    n_fragmented_total=np.array([5]),
+                    ncoll_total=0,
+                    counter_collision_rejections=0,
+                ),
+                **(
+                    {"pathway_id": cluster}
+                    if single_pathway
+                    else {"cluster_id": cluster, "pathway_ids": [cluster]}
+                ),
+            )
+        args = dict(experiment_id=run, is_single_pathway=single_pathway)
+        default = get_intensities(db, **args)
+        named = get_intensities(db, **args, structure_names=True)
+        keys = ["parent_id", "product_name"]
+        assert_frame_equal(
+            default.sort_values(keys, ignore_index=True),
+            named.drop(columns="product_label").sort_values(keys, ignore_index=True),
+        )
+        assert set(
+            named.loc[named.product_name.isin(["first", "second"]), "product_label"]
+        ) == {"HSO₄⁻"}
+        assert set(named.loc[named.product_name == "fragment", "product_label"]) == {
+            "fragment"
+        }
+
+    figures = {}
+
+    def capture(figure, filename, **kwargs):
+        from pathlib import Path
+
+        import matplotlib.pyplot as plt
+
+        ax = figure.axes[0]
+        figures[Path(filename).name] = (
+            [x.get_text() for x in ax.get_xticklabels()],
+            [x.get_text() for x in ax.texts],
+        )
+        plt.close(figure)
+
+    monkeypatch.setattr(Figure, "savefig", capture)
+    runner = CliRunner()
+
+    def plot(*args):
+        result = runner.invoke(cli, ["db", "plot", *args])
+        assert result.exit_code == 0, result.exception
+
+    plot("survival", str(path), "default.png")
+    assert set(figures["default.png"][0]) == {"first", "second"}
+    plot("survival", str(path), "names.png", "--structure-names")
+    assert figures["names.png"][0] == ["HSO₄⁻", "HSO₄⁻"]
+    plot(
+        "spectrogram",
+        str(path),
+        "single.png",
+        "--filter-parent",
+        "first",
+        "--label",
+        "nonzero",
+    )
+    assert set(figures["single.png"][1]) == {"first", "fragment"}
+    plot(
+        "spectrogram-many",
+        str(path),
+        str(tmp_path / "many"),
+        "--structure-names",
+        "--label",
+        "nonzero",
+    )
+    for filename in ["first.png", "second.png"]:
+        assert set(figures[filename][1]) == {"HSO₄⁻", "fragment"}

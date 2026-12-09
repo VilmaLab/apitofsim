@@ -79,7 +79,7 @@ jobs:
       - uses: ./.github/actions/setup-vcpkg
       - name: Install and test
         run: |
-          uv sync --extra structures
+          uv sync --extra structures --extra plot
           DATA_DIR="$PWD/test/data" uv run --no-sync python -X dev -m pytest test/
 
   build_test_parquet:
