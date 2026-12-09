@@ -90,7 +90,7 @@ def connect_duckdb_cleanup(filename, *, readonly=False):
 
 class ClusterDatabase:
     TABLES = [sql_files.pathway]
-    VIEWS = []
+    VIEWS = [sql_files.structure_names]
 
     def __init__(self, filename, *, readonly=False, ase=False, database_paths=None):
         self.closed = False
@@ -130,8 +130,8 @@ class ClusterDatabase:
         for view in self.VIEWS:
             self.db.execute(view)
 
-    def create_temp_views(self):
-        for view in self.VIEWS:
+    def create_temp_views(self, views=None):
+        for view in self.VIEWS if views is None else views:
             self.db.execute(
                 view.replace("create or replace view", "create or replace temp view")
             )
@@ -521,9 +521,7 @@ class SuperClusterDatabase(ClusterDatabase):
         sql_files.rf_basis,
         sql_files.fragmentation_dos,
     ]
-    VIEWS = [
-        sql_files.pathway_report,
-    ]
+    VIEWS = [*ClusterDatabase.VIEWS, sql_files.pathway_report]
 
     def __init__(
         self, filename, *, histogram_store: HistogramStore | None = None, **kwargs
@@ -951,10 +949,7 @@ class ExperimentDatabase(SuperClusterDatabase, _EventQueries):
         sql_files.experiment,
         sql_files.event_recording,
     ]
-    VIEWS = [
-        sql_files.pathway_report,
-        sql_files.experiment_report,
-    ]
+    VIEWS = [*SuperClusterDatabase.VIEWS, sql_files.experiment_report]
 
     def __init__(
         self,
@@ -1003,6 +998,12 @@ class ExperimentDatabase(SuperClusterDatabase, _EventQueries):
             )
         if "event_recording_state" in physical:
             try:
+                # An existing database can open its event reader before its
+                # persistent reports have been refreshed.
+                try:
+                    self.db.sql("from cluster_constituent_names limit 0")
+                except duckdb.CatalogException:
+                    self.create_temp_views([sql_files.structure_names])
                 self._ensure_event_reader()
             except BaseException:
                 self.close()

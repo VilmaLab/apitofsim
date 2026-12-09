@@ -156,6 +156,10 @@ def test_event_report_requires_recorded_events(tmp_path):
     with ExperimentDatabase(path) as db:
         db.create_tables()
         db.insert_cluster("parent", 100, -1, 0, [1, 1, 1], [])
+        db.db.execute("""
+            insert into cluster_structure (cluster_id,basis,graph,constituents,provenance)
+            values (1,'constituents','','[{"formula":"Br","charge":-1,"count":1}]','{}')
+        """)
         run = db.insert_run(db.insert_config("events", "{}"))
         db.begin_execution(run, 1, None, [], recorded=False)
 
@@ -180,4 +184,6 @@ def test_event_report_requires_recorded_events(tmp_path):
         )
     result = runner.invoke(report, ["event-report", str(path), str(out)])
     assert result.exit_code == 0, result.output
-    assert pd.read_csv(out)["event_type"].tolist() == ["escape"]
+    events = pd.read_csv(out)
+    assert events["event_type"].tolist() == ["escape"]
+    assert events["cluster_structure_name"].tolist() == ["Br⁻"]

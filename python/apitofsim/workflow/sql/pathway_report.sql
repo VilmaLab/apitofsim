@@ -10,8 +10,10 @@ select
     c.vibrational_temperatures as cluster_vibrational_temperatures,
 
     coalesce(parent_counts.pathways_as_parent, 0) as num_pathways_as_parent,
-    coalesce(prod_counts.pathways_as_product, 0) as num_pathways_as_product
+    coalesce(prod_counts.pathways_as_product, 0) as num_pathways_as_product,
+    cn.structure_name as cluster_structure_name
 from cluster c
+left join cluster_constituent_names cn on cn.cluster_id = c.id
 left join (
     select cluster_id, count(*) as pathways_as_parent
     from pathway
@@ -62,8 +64,14 @@ select
     -- Energy
     product1_electronic_energy + product2_electronic_energy - cluster_electronic_energy as fragmentation_energy_hart,
     fragmentation_energy_hart * 3.157732e+5 as fragmentation_energy_kelvin,
+    cn.structure_name as cluster_structure_name,
+    p1n.structure_name as product1_structure_name,
+    p2n.structure_name as product2_structure_name
 
 from pathway p
 inner join cluster c on c.id = p.cluster_id
 inner join cluster p1 on p1.id = p.product1_id
-inner join cluster p2 on p2.id = p.product2_id;
+inner join cluster p2 on p2.id = p.product2_id
+left join cluster_constituent_names cn on cn.cluster_id = c.id
+left join cluster_constituent_names p1n on p1n.cluster_id = p1.id
+left join cluster_constituent_names p2n on p2n.cluster_id = p2.id;
