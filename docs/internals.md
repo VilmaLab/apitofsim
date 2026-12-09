@@ -1,6 +1,6 @@
 # 🤖 Internals
 
-Execution and event-storage design. See [Development environment](development.md)
+Cluster structure, execution and event-storage design. See [Development environment](development.md)
 for build and test instructions, and [Benchmarks](benchmark.md) for recording
 performance measurements.
 
@@ -112,3 +112,24 @@ issues `MADV_WILLNEED` for the selected page ranges on platforms that provide
 it. A server can map all of its prepared files at startup without faulting in
 their values. On Windows, writable stores read through file handles so the
 files can grow. Read-only Windows stores map prepared datasets.
+
+## Cluster structure annotations
+
+DuckDB stores declared compositions and variant metadata in `cluster_annotation`.
+Each `cluster_structure` row records a bond graph, its provenance and, when
+available, a mapping from graph atoms to the original cluster atoms. The linked
+ASE database stores the cluster coordinates once. Both bond graphs can therefore
+refer to the same geometry.
+
+During import, geometry inference matches covalent fragments against catalogue
+templates and pathway products and uses the remaining cluster charge when
+assigning unresolved bond orders. The optional proximity mapping fits nominal
+hydrogens to cluster atoms with compatible heavy-atom skeletons.
+
+During annotation generation, a sole composition passes through after the
+element-count, charge and ion-limit checks. For competing compositions, the
+matcher enumerates element-preserving placements of each reference molecule
+and scores them by rigid-fit squared error. SciPy’s HiGHS solver selects a
+minimum-cost set of placements for each composition. A binary variable selects
+each placement, with equality constraints covering every cluster atom exactly
+once and enforcing the number of copies of each catalogue molecule.
