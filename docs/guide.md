@@ -485,6 +485,22 @@ For example:
 
 This will create a directory called `spectrograms` containing a spectrogram for each cluster.
 
+Survival bars use common names by default. Spectrogram peaks are unlabelled by
+default and use common names when labels are enabled. Add `--structure-names`
+to display constituent formulas where available. Clusters without a constituent
+structure keep their common name. For example:
+
+```sh
+apitofsim db plot survival database.apitofsim survival.png --structure-names
+apitofsim db plot spectrogram-many database.apitofsim spectrograms --label nonzero --structure-names
+```
+
+The same peak-label options apply to `spectrogram`. Filename generation and parent filters
+use common names in either mode. In Python, call
+`plot_survival(db, run_id, structure_names=True)` from `apitofsim.plotting.survivals`.
+For a spectrogram, pass `structure_names=True` to `get_intensities` and give its
+result to `plot_spectrogram` with the desired `label` mode.
+
 Note that the fragmentation simulation does not take into account transmission efficiency.
 There are some rudimentary models available which can be applied in order to attempt to model transmission based on mass.
 These are based on simple curve fitting of experimental data.
