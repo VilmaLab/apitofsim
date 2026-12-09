@@ -8,6 +8,10 @@ default_source = "gaussian"
 electronic_energy = "orca.final_single_point_energy + gaussian.zero_point_energy"
 ase = "xyz"
 
+[pathways.clusters.structures]
+annotations = "annotations.csv"
+variants = { label = "string" }
+
 [pathways.clusters.sources.orca]
 append_to_common_prefix = ".out"
 
