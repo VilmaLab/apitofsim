@@ -185,6 +185,16 @@ All four methods return DuckDB relations that callers can select, filter, sort
 or fetch. Missing run or cluster IDs return empty relations. Display labels and
 date formatting belong to callers.
 
+### Reading cluster structures
+
+The following functions are available from `apitofsim.workflow.structures`.
+
+| Function | Result |
+| --- | --- |
+| `cluster_annotations(connection, ids=None)` | A dictionary keyed by cluster ID with the name, declared constituents, variant fields and source label. Supply a sequence of IDs to limit the selection. |
+| `cluster_structures(connection, cluster_id)` | Available structures keyed by bond basis (`"constituents"` or `"geometry"`). Each record includes the graph, constituent labels, provenance, ASE row ID and atom map. |
+| `structure_molecule(structure, coordinates, atoms=None)` | An RDKit molecule for one structure record. Use `"cluster"` with the corresponding ASE atoms and an available atom map, or `"molecule"` for independently embedded fragments arranged side by side. |
+
 ### Event storage and read queries
 
 `ExperimentDatabase` stores configuration, tree topology, summaries and failure

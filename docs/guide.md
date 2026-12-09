@@ -271,9 +271,9 @@ variants = { label = "string", temperature_K = "number", measured = "boolean" }
 | `annotations` | Required in this table | `"annotations.csv"` | One row per cluster name. Paths in this table are relative to the cluster CSV. |
 | `molecules` | Omitted | `"molecules.csv"` | Dataset-specific molecule catalogue. |
 | `include_well_known_molecules` | `"auto"` | `true` | In auto mode, use the built-in catalogue if the dataset omits `molecules`. With `true`, load built-ins first, then replace whole rows by matching ID from the supplied CSV. With `false`, use only supplied rows. |
-| `infer_geometry` | `false` | `true` | Infer covalent fragments from ASE coordinates and use catalogue templates, pathway products and remaining cluster charge to assign bond orders. |
-| `allow_proximity` | `false` | `true` | Allow a proximity-based nominal hydrogen assignment when whole-fragment mapping fails. Requires compatible heavy-atom skeletons. An unresolved map leaves molecule coordinates available. |
-| `variants` | Empty table | `{ label = "string" }` | Declare extra annotation columns to store as typed JSON fields. Types are `string`, `number` and `boolean`. |
+| `infer_geometry` | `false` | `true` | Identify covalent fragments and assign bond orders from the cluster coordinates. This makes geometry-based bonds available alongside any bonds from declared constituents. |
+| `allow_proximity` | `false` | `true` | Allow hydrogens to be matched by proximity so that constituent bonds can be viewed on cluster coordinates after proton transfer. The heavy-atom skeletons must match. If the assignment is ambiguous, use molecule coordinates to view the constituent bonds. |
+| `variants` | Empty table | `{ label = "string" }` | Give the name and type of each extra annotation column that describes a cluster variant. Supported types are `string`, `number` and `boolean`. |
 
 #### Catalogue and annotation files
 
@@ -396,33 +396,26 @@ water_monomer,water.xyz,0
 | `xyz` | `water.xyz` | Cluster coordinates relative to this CSV. |
 | `charge` | `0` | Integer net charge. |
 
-The matcher extends the element-count search used for fragmentation pairs to
-arbitrary numbers of molecule copies. It checks element counts, net charge and the
-ion limit before fitting any coordinates. Each copy of a charged molecule counts
-as one ion, including a molecule with charge +2 or −2. If exactly one composition
-survives, the command writes it immediately, even for formula-only catalogue entries.
-When several compositions survive, SciPy’s HiGHS solver selects placements for
-each candidate composition. A valid selection assigns every cluster atom exactly once to a reference
-atom of the same element. Each molecule can translate and rotate independently.
-The score is the minimum sum of squared atom displacements (Å²) over all such
-assignments and rigid fits. References come from the supplied XYZ or one
-reproducible explicit-hydrogen RDKit conformer per SMILES. Flexible molecules
-can benefit from supplying a representative isolated geometry. Exact matching
-can be expensive for large clusters with many repeated elements.
+A candidate composition must match the cluster’s element counts and net charge
+and stay within the ion limit. Each charged molecule counts as one ion, including
+a molecule with charge +2 or −2. If just one composition qualifies, the command
+writes it immediately, even when its catalogue entries contain only formulas.
 
-The command writes a unique minimum to the composition column. A tie within
-1e-8 Å², no matching stoichiometry, or an ambiguous composition search with missing reference coordinates
-leaves the composition blank and prints a diagnostic. Review the suggestions
-before using the file as `annotations`. For the Besel fixture `1A_1SA_neutral`,
-the default limit admits sulfuric acid and ammonia. With the built-in catalogue
-and `--max-ions 2`, the coordinate fit prefers bisulfate and ammonium.
-Both compositions satisfy the elemental formula and net charge.
+When several compositions qualify, the command compares their fit to the cluster
+coordinates. Each reference molecule can rotate and translate independently.
+The best fit has the smallest sum of squared distances (Å²) between matched
+atoms of the same element, with every cluster atom used once. Supply an isolated
+XYZ if you have a representative geometry, especially for a flexible molecule.
+Otherwise the command generates one reference geometry from its SMILES.
+Fitting can take time for large clusters with many repeated elements.
 
-DuckDB holds labels and bond assignments. ASE holds the cluster coordinates.
-Use `apitofsim.workflow.structures.cluster_annotations` for labels and
-`cluster_structures` for graphs, provenance and atom maps. Pass a graph to
-`structure_molecule` with `"cluster"` and its mapped ASE atoms, or `"molecule"`
-for independently embedded fragments arranged side by side.
+Review the suggestions before using the file as `annotations`. The command
+leaves the composition blank and prints a diagnostic if no candidate qualifies,
+if candidates tie within 1e-8 Å², or if a reference geometry is missing for a
+comparison. For the Besel cluster `1A_1SA_neutral`, the default ion limit admits
+sulfuric acid and ammonia. With the built-in catalogue and `--max-ions 2`,
+the coordinate fit prefers bisulfate and ammonium. Both compositions satisfy
+the elemental formula and net charge.
 
 ## Running the simulation
 
