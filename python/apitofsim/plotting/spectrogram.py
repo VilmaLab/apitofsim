@@ -23,9 +23,9 @@ def _get_intensities_helper(db, sql, er_id, cluster_id=None, qual=""):
     return db.db.execute(*args).fetchdf()
 
 
-def _label_products(db, frame, structure_names):
-    product_ids = frame.pop("product_id")
+def _label_products(db, frame, structure_names, include_product_id):
     if structure_names:
+        product_ids = frame["product_id"]
         names = dict(
             db.db.execute(
                 "select cluster_id, structure_name from cluster_constituent_names where cluster_id = any(?)",
@@ -33,10 +33,14 @@ def _label_products(db, frame, structure_names):
             ).fetchall()
         )
         frame["product_label"] = product_ids.map(names).fillna(frame["product_name"])
+    if not include_product_id:
+        del frame["product_id"]
     return frame
 
 
-def get_intensities_multipathway(db, er_id, cluster_id=None, *, structure_names=False):
+def get_intensities_multipathway(
+    db, er_id, cluster_id=None, *, structure_names=False, include_product_id=False
+):
     frame = _get_intensities_helper(
         db,
         """
@@ -124,10 +128,12 @@ def get_intensities_multipathway(db, er_id, cluster_id=None, *, structure_names=
         cluster_id=cluster_id,
         qual="cluster_counts.",
     )
-    return _label_products(db, frame, structure_names)
+    return _label_products(db, frame, structure_names, include_product_id)
 
 
-def get_intensities_singlepathway(db, er_id, cluster_id=None, *, structure_names=False):
+def get_intensities_singlepathway(
+    db, er_id, cluster_id=None, *, structure_names=False, include_product_id=False
+):
     import pandas
 
     df = _get_intensities_helper(
@@ -237,7 +243,9 @@ def get_intensities_singlepathway(db, er_id, cluster_id=None, *, structure_names
             new_df["product_name"].append(product_name)
             new_df["atomic_mass"].append(product_mass)
             new_df["intensity"].append(probabilities[product_name])
-    return _label_products(db, pandas.DataFrame(new_df), structure_names)
+    return _label_products(
+        db, pandas.DataFrame(new_df), structure_names, include_product_id
+    )
 
 
 def get_intensities(
@@ -247,14 +255,25 @@ def get_intensities(
     cluster_id=None,
     is_single_pathway=False,
     structure_names=False,
+    include_product_id=False,
 ):
-    """Return peak intensities. With structure_names, also supply display text in product_label."""
+    """Return peak intensities, optionally with product_label text and/or a product_id.
+
+    With include_product_id, product_id identifies the cluster contributing each
+    row, including the parent itself for its surviving fraction.
+    """
     getter = (
         get_intensities_singlepathway
         if is_single_pathway
         else get_intensities_multipathway
     )
-    return getter(db, experiment_id, cluster_id, structure_names=structure_names)
+    return getter(
+        db,
+        experiment_id,
+        cluster_id,
+        structure_names=structure_names,
+        include_product_id=include_product_id,
+    )
 
 
 def rotmat(deg):

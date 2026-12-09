@@ -499,7 +499,10 @@ The same peak-label options apply to `spectrogram`. Filename generation and pare
 use common names in either mode. In Python, call
 `plot_survival(db, run_id, structure_names=True)` from `apitofsim.plotting.survivals`.
 For a spectrogram, pass `structure_names=True` to `get_intensities` and give its
-result to `plot_spectrogram` with the desired `label` mode.
+result to `plot_spectrogram` with the desired `label` mode. To look up the cluster
+behind each peak, pass `include_product_id=True` to `get_intensities` and join
+the returned `product_id` column to `cluster.id`. This works with either label
+mode. For a surviving parent, `product_id` equals `parent_id`.
 
 Note that the fragmentation simulation does not take into account transmission efficiency.
 There are some rudimentary models available which can be applied in order to attempt to model transmission based on mass.
