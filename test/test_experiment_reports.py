@@ -143,3 +143,59 @@ def test_repeated_root_results(report_db):
     cluster = db.report_df("experiment_cluster_report").iloc[0]
     assert cluster.realizations == 1100
     assert cluster.survival_rate == pytest.approx(250 / 1100)
+
+
+def test_structure_names_by_basis_and_cluster_role(report_db):
+    db = report_db
+
+    def add(cluster, basis, parts):
+        db.db.execute(
+            "insert into cluster_structure (cluster_id,basis,graph,constituents,provenance)"
+            " values (?,?, '', ?, '{}')",
+            [
+                cluster,
+                basis,
+                [
+                    dict(
+                        formula=formula, count=count, charge=charge, common_name=formula
+                    )
+                    for formula, count, charge in parts
+                ],
+            ],
+        )
+
+    root = "H₂SO₄·(NH₃)₂"
+    child = "[(CH₃)₂NH₂⁺]₁₂·SO₄²⁻·Br⁻·He₂"
+    add(1, "constituents", [("H2SO4", 1, 0), ("NH3", 2, 0)])
+    add(1, "geometry", [("HSO4", 1, -1), ("NH4", 1, 1), ("NH3", 1, 0)])
+    add(
+        2,
+        "constituents",
+        [("(CH3)2NH2", 12, 1), ("SO4", 1, -2), ("Br", 1, -1), ("He", 2, 0)],
+    )
+    add(3, "geometry", [("H2O", 1, 0)])
+    assert db.db.sql(
+        "select basis, structure_name from cluster_structure_names "
+        "where cluster_id=1 order by basis"
+    ).fetchall() == [("constituents", root), ("geometry", "HSO₄⁻·NH₄⁺·NH₃")]
+    assert db.db.sql(
+        "select cluster_structure_name from cluster_report order by cluster_id"
+    ).fetchall() == [(root,), (child,), (None,), (None,)]
+    assert db.db.sql(
+        "select cluster_structure_name, product1_structure_name, product2_structure_name "
+        "from pathway_report order by pathway_id"
+    ).fetchall() == [(root, child, None), (child, None, None), (root, None, None)]
+    run = db.insert_run(1, simulation_mode=SimulationMode.CLUSTER_TREE)
+    record_counts(db, run, 2, [1, 1], cluster_id=1, pathway_ids=[1, 2])
+    for view in [
+        "multi_cluster_result",
+        "experiment_result",
+        "experiment_cluster_report",
+    ]:
+        assert db.db.table(view).select("cluster_structure_name").fetchall() == [
+            (root,)
+        ]
+    assert db.db.sql(
+        "select cluster_structure_name, pathway_cluster_structure_name, "
+        "product1_structure_name, product2_structure_name from experiment_pathway_report order by pathway_id"
+    ).fetchall() == [(root, root, child, None), (root, child, None, None)]

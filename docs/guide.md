@@ -435,6 +435,25 @@ All results are stored in the database.
 
 A convenient way of inspecting your result database is to use [apitofsim-resultviewer](https://github.com/VilmaLab/apitofsim-resultviewer). This package offers functionality above and beyond that accessible from the command line tools. The rest of this document details working with the command line tools.
 
+Cluster and pathway reports include Unicode structure names such as
+`H₂SO₄·(NH₃)₂` alongside the original cluster names. The names use the stored
+constituent bonds. A cluster with no constituent structure has a NULL name,
+even when a geometry-based structure is available. The column prefix identifies
+the cluster’s role, for example `cluster_structure_name` or `product1_structure_name`.
+In a tree experiment, `cluster_structure_name` identifies the root and
+`pathway_cluster_structure_name` identifies the parent of the reported pathway.
+
+To compare both bond assignments for a cluster, query the database directly:
+
+```sql
+select basis, structure_name
+from cluster_structure_names
+where cluster_id = 1;
+```
+
+If a database already contains structure data, update its stored report views
+with `apitofsim db refresh-views database.apitofsim`.
+
 You can generate CSV reports from the database file, e.g. for usage in Excel or LibreOffice Calc, with the `apitofsim db report` command, for example:
 
 <code>
