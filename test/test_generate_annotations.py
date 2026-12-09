@@ -49,6 +49,14 @@ def test_max_ions_counts_charged_copies_before_fitting():
     assert combos(salt, 1, max_ions=3) == []
 
 
+def test_unique_formula_only_composition_needs_no_geometry(tmp_path):
+    path = tmp_path / "molecules.csv"
+    path.write_text("id,common_name,formula,charge,smiles\nwater,water,H2O,0,\n")
+    matcher = CatalogueMatcher(catalogue(path)[0], tmp_path)
+    assert matcher.match(Atoms("H4O2"), 0) == ("2*water", None)
+    assert not matcher.references
+
+
 def test_minimum_over_assignments_and_repeated_copies(tmp_path):
     path = tmp_path / "molecules.csv"
     path.write_text(

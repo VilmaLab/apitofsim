@@ -3,7 +3,6 @@
 import argparse
 import csv
 from collections import Counter
-from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -118,24 +117,53 @@ def placements(reference, atoms, distances, budget):
     return scores
 
 
-def combination_score(combination, options, budget):
-    # For identical copies choose a single ordering of disjoint subsets.
-    ordered = sorted(combination, key=lambda i: (len(options[i]), i))
+# Absolute tolerance for composition ties, in square angstroms.
+SCORE_TOLERANCE = 1e-8
 
-    @cache
-    def cover(k, used, previous):
-        if k == len(ordered):
-            return 0.0
-        best = np.inf
-        repeat = k + 1 < len(ordered) and ordered[k] == ordered[k + 1]
-        for mask, score in options[ordered[k]].items():
-            if mask > previous and not used & mask and score <= min(budget, best):
-                best = min(
-                    best, score + cover(k + 1, used | mask, mask if repeat else 0)
-                )
-        return best
 
-    return cover(0, 0, 0)
+def combination_score(combination, options, atom_count):
+    """Minimum squared error for disjoint placements covering every cluster atom."""
+    from scipy.optimize import Bounds, LinearConstraint, milp
+    from scipy.sparse import csc_matrix
+
+    copies = Counter(combination)
+    costs = []
+    row_indices = []
+    column_starts = [0]
+    for species_row, (species, count) in enumerate(copies.items(), start=atom_count):
+        if len(options[species]) < count:
+            return np.inf
+        # A binary column selects one placement. It covers its cluster atoms
+        # and contributes one copy to the row for its species.
+        for mask, cost in options[species].items():
+            while mask:
+                bit = mask & -mask
+                row_indices.append(bit.bit_length() - 1)
+                mask ^= bit
+            row_indices.append(species_row)
+            column_starts.append(len(row_indices))
+            costs.append(cost)
+
+    totals = [1] * atom_count + list(copies.values())
+    matrix = csc_matrix(
+        (np.ones(len(row_indices)), row_indices, column_starts),
+        shape=(len(totals), len(costs)),
+    )
+    errors = np.asarray(costs)
+    # Use tie-tolerance units so absolute solver tolerances are small relative
+    # to the differences the matcher needs to distinguish.
+    result = milp(
+        errors / SCORE_TOLERANCE,
+        integrality=np.ones(len(costs)),
+        bounds=Bounds(0, 1),
+        constraints=LinearConstraint(matrix, totals, totals),
+        options={"mip_rel_gap": 0.0},
+    )
+    if result.status == 2:  # No exact cover at the current placement budget.
+        return np.inf
+    if not result.success:
+        raise RuntimeError(f"Could not optimize molecule placements: {result.message}")
+    return float(errors[result.x > 0.5].sum())
 
 
 class CatalogueMatcher:
@@ -167,6 +195,13 @@ class CatalogueMatcher:
                 "",
                 f"no match for formula and charge with at most {self.max_ions} ions",
             )
+
+        def expression(c):
+            return "+".join(f"{n}*{self.parts[i]['id']}" for i, n in Counter(c).items())
+
+        if len(candidates) == 1:
+            return expression(candidates[0]), None
+
         needed = sorted({i for c in candidates for i in c})
         for i in needed:
             if i not in self.references:
@@ -175,26 +210,22 @@ class CatalogueMatcher:
         if missing:
             return "", "missing reference coordinates for " + ", ".join(missing)
         distances = atoms.get_all_distances()
-        tolerance = 1e-8  # absolute SSE, square angstroms
         budget = 0.02 * len(atoms)
         while True:
             options = {
                 i: placements(self.references[i], atoms, distances, budget)
                 for i in needed
             }
-            scores = [combination_score(c, options, budget) for c in candidates]
+            scores = [combination_score(c, options, len(atoms)) for c in candidates]
             best = min(scores)
-            if best + tolerance <= budget:
+            if best + SCORE_TOLERANCE <= budget:
                 break
             budget *= 2
-
-        def expression(c):
-            return "+".join(f"{n}*{self.parts[i]['id']}" for i, n in Counter(c).items())
 
         winners = [
             expression(c)
             for c, s in zip(candidates, scores, strict=True)
-            if s <= best + tolerance
+            if s <= best + SCORE_TOLERANCE
         ]
         if len(winners) > 1:
             return "", "tied compositions: " + ", ".join(winners)

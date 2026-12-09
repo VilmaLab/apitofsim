@@ -399,8 +399,10 @@ water_monomer,water.xyz,0
 The matcher extends the element-count search used for fragmentation pairs to
 arbitrary numbers of molecule copies. It checks element counts, net charge and the
 ion limit before fitting any coordinates. Each copy of a charged molecule counts
-as one ion, including a molecule with charge +2 or −2. For each
-candidate composition it assigns every cluster atom exactly once to a reference
+as one ion, including a molecule with charge +2 or −2. If exactly one composition
+survives, the command writes it immediately, even for formula-only catalogue entries.
+When several compositions survive, SciPy’s HiGHS solver selects placements for
+each candidate composition. A valid selection assigns every cluster atom exactly once to a reference
 atom of the same element. Each molecule can translate and rotate independently.
 The score is the minimum sum of squared atom displacements (Å²) over all such
 assignments and rigid fits. References come from the supplied XYZ or one
@@ -409,7 +411,7 @@ can benefit from supplying a representative isolated geometry. Exact matching
 can be expensive for large clusters with many repeated elements.
 
 The command writes a unique minimum to the composition column. A tie within
-1e-8 Å², no matching stoichiometry, or a candidate without reference coordinates
+1e-8 Å², no matching stoichiometry, or an ambiguous composition search with missing reference coordinates
 leaves the composition blank and prints a diagnostic. Review the suggestions
 before using the file as `annotations`. For the Besel fixture `1A_1SA_neutral`,
 the default limit admits sulfuric acid and ammonia. With the built-in catalogue
