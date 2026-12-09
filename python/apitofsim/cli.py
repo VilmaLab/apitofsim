@@ -527,22 +527,29 @@ def select_cluster_result(db, filter_parent=None, filter_config=None):
     )["cluster_result"]
 
 
+structure_names_option = click.option(
+    "--structure-names",
+    is_flag=True,
+    help="Label clusters by constituent structure when available. Defaults to common names.",
+)
+
+
 @plot.command(short_help="Plot survival rates for each parent cluster in an experiment")
 @click.argument(
     "database", required=True, type=click.Path(exists=True, file_okay=False)
 )
 @click.argument("pngout", type=click.Path(dir_okay=False))
-def survival(database, pngout):
+@structure_names_option
+def survival(database, pngout, structure_names):
     """
     Output to PNGOUT a bar chart of the survival rate for each cluster in the database at path DATABASE.
     """
-    from apitofsim.plotting.survivals import get_joint_survivals, make_survival_plot
+    from apitofsim.plotting.survivals import plot_survival
     from apitofsim.workflow import ExperimentDatabase
 
     with connection_scope(ExperimentDatabase, database, readonly=True) as db:
         experiment_id, _ = select_experiment(db)
-        joint_survivals = get_joint_survivals(db, experiment_id)
-    fig = make_survival_plot(joint_survivals.keys(), joint_survivals.values())
+        fig = plot_survival(db, experiment_id, structure_names=structure_names)
     fig.savefig(pngout, dpi=150, bbox_inches="tight")
 
 
@@ -586,7 +593,9 @@ def survival(database, pngout):
     default=0.1,
     help="specified threshold for labeling clusters when --label=threshold",
 )
+@structure_names_option
 def spectrogram(
+    structure_names,
     database,
     pngout,
     filter_parent,
@@ -614,6 +623,7 @@ def spectrogram(
             experiment_id=experiment_id,
             cluster_id=cluster_id,
             is_single_pathway=is_single_pathway,
+            structure_names=structure_names,
         )
     transform_intensity(df, model_transmission)
     plot_spectrogram_to_file(
@@ -657,8 +667,16 @@ def spectrogram(
     help="specified threshold for labeling clusters when --label=threshold",
 )
 @click.option("--verbose", default=False, is_flag=True)
+@structure_names_option
 def spectrogram_many(
-    database, dirout, filter_config, model_transmission, label, label_threshold, verbose
+    structure_names,
+    database,
+    dirout,
+    filter_config,
+    model_transmission,
+    label,
+    label_threshold,
+    verbose,
 ):
     """
     Output to DIROUT a spectrogram per cluster using the results from single experiments using the database at path DATABASE.
@@ -675,7 +693,10 @@ def spectrogram_many(
             db, filter_config=filter_config
         )
         df = get_intensities(
-            db, experiment_id=experiment_id, is_single_pathway=is_single_pathway
+            db,
+            experiment_id=experiment_id,
+            is_single_pathway=is_single_pathway,
+            structure_names=structure_names,
         )
     transform_intensity(df, model_transmission)
     dirout.mkdir(exist_ok=True, parents=True)

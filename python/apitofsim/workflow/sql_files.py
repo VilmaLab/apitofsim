@@ -33,7 +33,7 @@ class SqlGetter(ModuleType):
         sql_files = impresources.files(workflow_mod)
         path = sql_files / "sql" / (attr + ".sql")
         if path.is_file():
-            result = self._transform(path.read_text())
+            result = self._transform(path.read_text(encoding="utf-8"))
             loaded[attr] = result
             return result
         raise AttributeError(f"No SQL file named {attr}.sql found in resources.")

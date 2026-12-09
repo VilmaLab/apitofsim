@@ -435,6 +435,25 @@ All results are stored in the database.
 
 A convenient way of inspecting your result database is to use [apitofsim-resultviewer](https://github.com/VilmaLab/apitofsim-resultviewer). This package offers functionality above and beyond that accessible from the command line tools. The rest of this document details working with the command line tools.
 
+Cluster and pathway reports include Unicode structure names such as
+`H₂SO₄·(NH₃)₂` alongside the original cluster names. The names use the stored
+constituent bonds. A cluster with no constituent structure has a NULL name,
+even when a geometry-based structure is available. The column prefix identifies
+the cluster’s role, for example `cluster_structure_name` or `product1_structure_name`.
+In a tree experiment, `cluster_structure_name` identifies the root and
+`pathway_cluster_structure_name` identifies the parent of the reported pathway.
+
+To compare both bond assignments for a cluster, query the database directly:
+
+```sql
+select basis, structure_name
+from cluster_structure_names
+where cluster_id = 1;
+```
+
+If a database already contains structure data, update its stored report views
+with `apitofsim db refresh-views database.apitofsim`.
+
 You can generate CSV reports from the database file, e.g. for usage in Excel or LibreOffice Calc, with the `apitofsim db report` command, for example:
 
 <code>
@@ -465,6 +484,22 @@ For example:
 </code>
 
 This will create a directory called `spectrograms` containing a spectrogram for each cluster.
+
+Survival bars use common names by default. Spectrogram peaks are unlabelled by
+default and use common names when labels are enabled. Add `--structure-names`
+to display constituent formulas where available. Clusters without a constituent
+structure keep their common name. For example:
+
+```sh
+apitofsim db plot survival database.apitofsim survival.png --structure-names
+apitofsim db plot spectrogram-many database.apitofsim spectrograms --label nonzero --structure-names
+```
+
+The same peak-label options apply to `spectrogram`. Filename generation and parent filters
+use common names in either mode. In Python, call
+`plot_survival(db, run_id, structure_names=True)` from `apitofsim.plotting.survivals`.
+For a spectrogram, pass `structure_names=True` to `get_intensities` and give its
+result to `plot_spectrogram` with the desired `label` mode.
 
 Note that the fragmentation simulation does not take into account transmission efficiency.
 There are some rudimentary models available which can be applied in order to attempt to model transmission based on mass.

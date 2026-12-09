@@ -1,18 +1,23 @@
-def get_joint_survivals(db, er_id):
-    import duckdb
-
-    return dict(
-        (
-            db.db.table("experiment_cluster_report")
-            .filter(
-                (
-                    duckdb.ColumnExpression("experiment_run_id")
-                    == duckdb.ConstantExpression(er_id)
-                )
-            )
-            .select("cluster_common_name", "survival_rate")
-        ).fetchall()
+def _survival_rows(db, er_id, structure_names=False):
+    label = (
+        "coalesce(cluster_structure_name, cluster_common_name)"
+        if structure_names
+        else "cluster_common_name"
     )
+    return db.db.execute(
+        f"select {label}, survival_rate from experiment_cluster_report where experiment_run_id = ?",
+        [er_id],
+    ).fetchall()
+
+
+def get_joint_survivals(db, er_id):
+    return dict(_survival_rows(db, er_id))
+
+
+def plot_survival(db, er_id, *, structure_names=False):
+    """Plot each cluster separately, optionally labelling it by its constituent structure."""
+    rows = _survival_rows(db, er_id, structure_names)
+    return make_survival_plot([name for name, _ in rows], [value for _, value in rows])
 
 
 def make_survival_plot(cluster_names, values):

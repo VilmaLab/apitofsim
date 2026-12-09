@@ -1,30 +1,38 @@
 -- Common aggregate shape for successful single-cluster and tree executions.
 create or replace view multi_cluster_result as
-select * from multi_pathway_experiment_result
-union all
-select * exclude (failure_id) from cluster_tree_experiment_result
-where total_us is not null;
+with results as (
+    select * from multi_pathway_experiment_result
+    union all
+    select * exclude (failure_id) from cluster_tree_experiment_result
+    where total_us is not null
+)
+select results.*, names.structure_name as cluster_structure_name
+from results left join cluster_constituent_names names using (cluster_id);
 
 create or replace view experiment_result as
-select
-    res.id,
-    res.experiment_run_id,
-    pathway.cluster_id,
-    res.pathway_id,
-    true as is_single_pathway
-from single_pathway_experiment_result as res
-inner join pathway on pathway.id = res.pathway_id
-union all
-select
-    id,
-    experiment_run_id,
-    cluster_id,
-    null as pathway_id,
-    false as is_single_pathway
-from multi_pathway_experiment_result
-union all
-select id, experiment_run_id, cluster_id, null as pathway_id, false as is_single_pathway
-from cluster_tree_experiment_result;
+with results as (
+    select
+        res.id,
+        res.experiment_run_id,
+        pathway.cluster_id,
+        res.pathway_id,
+        true as is_single_pathway
+    from single_pathway_experiment_result as res
+    inner join pathway on pathway.id = res.pathway_id
+    union all
+    select
+        id,
+        experiment_run_id,
+        cluster_id,
+        null as pathway_id,
+        false as is_single_pathway
+    from multi_pathway_experiment_result
+    union all
+    select id, experiment_run_id, cluster_id, null as pathway_id, false as is_single_pathway
+    from cluster_tree_experiment_result
+)
+select results.*, names.structure_name as cluster_structure_name
+from results left join cluster_constituent_names names using (cluster_id);
 
 create or replace view experiment_pathway_report as
 select
@@ -83,7 +91,11 @@ select
     res.n_fragmented_pathway,
     res.n_escaped_cluster,
     res.ncoll_total,
-    res.counter_collision_rejections
+    res.counter_collision_rejections,
+    cn.structure_name as cluster_structure_name,
+    p1n.structure_name as product1_structure_name,
+    p2n.structure_name as product2_structure_name,
+    pcn.structure_name as pathway_cluster_structure_name
 
 from experiment_run as er
 left join (
@@ -115,6 +127,10 @@ inner join cluster c on c.id = coalesce(res.cluster_id, p.cluster_id)
 left join cluster pc on pc.id = p.cluster_id
 left join cluster p1 on p1.id = p.product1_id
 left join cluster p2 on p2.id = p.product2_id
+left join cluster_constituent_names cn on cn.cluster_id = c.id
+left join cluster_constituent_names p1n on p1n.cluster_id = p1.id
+left join cluster_constituent_names p2n on p2n.cluster_id = p2.id
+left join cluster_constituent_names pcn on pcn.cluster_id = pc.id
 
 order by
     er.start_time,
@@ -175,11 +191,13 @@ select
         then product(escaped / nullif(escaped + fragmented, 0))
         else sum(escaped) / nullif(sum(escaped + fragmented), 0)
     end as survival_rate,
-    er.simulation_mode = 'PATHWAY_AT_A_TIME' as is_single_pathway
+    er.simulation_mode = 'PATHWAY_AT_A_TIME' as is_single_pathway,
+    cn.structure_name as cluster_structure_name
 from result_counts
 join experiment_run er on er.id = result_counts.experiment_run_id
 join experiment_config conf on conf.id = er.experiment_config_id
 join cluster c on c.id = result_counts.cluster_id
+left join cluster_constituent_names cn on cn.cluster_id = c.id
 group by all
 order by
     start_time,

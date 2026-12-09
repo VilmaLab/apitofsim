@@ -16,6 +16,8 @@ select execution.result_id as experiment_result_id,execution.run_id as experimen
     e.event_type,e.realization_id,e.realization_index,e.event_index,
     e.x,e.y,e.z,e.t,e.id as event_id,e.velocity,e.omega,
     e.rot_energy,e.vibrational_energy,e.particle_index,
-    e.theta,e.u_norm,e.accepted,e.pathway_id
+    e.theta,e.u_norm,e.accepted,e.pathway_id,
+    names.structure_name as cluster_structure_name
 from event_details e join event_execution execution on execution.result_id=e.result_id
-left join cluster on cluster.id=execution.cluster_id;
+left join cluster on cluster.id=execution.cluster_id
+left join cluster_constituent_names names on names.cluster_id=execution.cluster_id;

@@ -23,8 +23,21 @@ def _get_intensities_helper(db, sql, er_id, cluster_id=None, qual=""):
     return db.db.execute(*args).fetchdf()
 
 
-def get_intensities_multipathway(db, er_id, cluster_id=None):
-    return _get_intensities_helper(
+def _label_products(db, frame, structure_names):
+    product_ids = frame.pop("product_id")
+    if structure_names:
+        names = dict(
+            db.db.execute(
+                "select cluster_id, structure_name from cluster_constituent_names where cluster_id = any(?)",
+                [product_ids.unique().tolist()],
+            ).fetchall()
+        )
+        frame["product_label"] = product_ids.map(names).fillna(frame["product_name"])
+    return frame
+
+
+def get_intensities_multipathway(db, er_id, cluster_id=None, *, structure_names=False):
+    frame = _get_intensities_helper(
         db,
         """
         with
@@ -89,6 +102,7 @@ def get_intensities_multipathway(db, er_id, cluster_id=None):
             cluster_counts.experiment_run_id as experiment_run_id,
             cluster_counts.parent_id as parent_id,
             parent_cluster.common_name as parent_name,
+            product_cluster.id as product_id,
             product_cluster.common_name as product_name,
             product_cluster.atomic_mass,
             cluster_counts.count / experiment_counts.count as relative_count,
@@ -110,9 +124,10 @@ def get_intensities_multipathway(db, er_id, cluster_id=None):
         cluster_id=cluster_id,
         qual="cluster_counts.",
     )
+    return _label_products(db, frame, structure_names)
 
 
-def get_intensities_singlepathway(db, er_id, cluster_id=None):
+def get_intensities_singlepathway(db, er_id, cluster_id=None, *, structure_names=False):
     import pandas
 
     df = _get_intensities_helper(
@@ -147,6 +162,7 @@ def get_intensities_singlepathway(db, er_id, cluster_id=None):
         "experiment_run_id": [],
         "parent_id": [],
         "parent_name": [],
+        "product_id": [],
         "product_name": [],
         "atomic_mass": [],
         "intensity": [],
@@ -156,6 +172,7 @@ def get_intensities_singlepathway(db, er_id, cluster_id=None):
     ):
         cluster_name = None
         cluster_atomic_mass = None
+        product_ids = []
         product_names = []
         product_masses = []
         survival_probs = []
@@ -165,16 +182,19 @@ def get_intensities_singlepathway(db, er_id, cluster_id=None):
                 check_charges(
                     row.product1_charge, row.product2_charge, row.cluster_charge
                 )
+                product_id = row.product1_id
                 product_name = row.product1_common_name
                 atomic_mass = row.product1_atomic_mass
             else:
                 check_charges(
                     row.product2_charge, row.product1_charge, row.cluster_charge
                 )
+                product_id = row.product2_id
                 product_name = row.product2_common_name
                 atomic_mass = row.product2_atomic_mass
             cluster_name = row.cluster_common_name
             cluster_atomic_mass = row.cluster_atomic_mass
+            product_ids.append(product_id)
             product_names.append(product_name)
             product_masses.append(atomic_mass)
             survival_probs.append(row.survival_prob)
@@ -204,23 +224,37 @@ def get_intensities_singlepathway(db, er_id, cluster_id=None):
                         probabilities[name] += (
                             fragmentation_probs[product_idx] / denom * prob
                         )
-        for product_name, product_mass in zip(
-            (*product_names, cluster_name), (*product_masses, cluster_atomic_mass)
+        for product_id, product_name, product_mass in zip(
+            (*product_ids, parent_id),
+            (*product_names, cluster_name),
+            (*product_masses, cluster_atomic_mass),
+            strict=True,
         ):
             new_df["experiment_run_id"].append(experiment_run_id)
             new_df["parent_id"].append(parent_id)
             new_df["parent_name"].append(cluster_name)
+            new_df["product_id"].append(product_id)
             new_df["product_name"].append(product_name)
             new_df["atomic_mass"].append(product_mass)
             new_df["intensity"].append(probabilities[product_name])
-    return pandas.DataFrame(new_df)
+    return _label_products(db, pandas.DataFrame(new_df), structure_names)
 
 
-def get_intensities(db, *, experiment_id, cluster_id=None, is_single_pathway=False):
-    if is_single_pathway:
-        return get_intensities_singlepathway(db, experiment_id, cluster_id)
-    else:
-        return get_intensities_multipathway(db, experiment_id, cluster_id)
+def get_intensities(
+    db,
+    *,
+    experiment_id,
+    cluster_id=None,
+    is_single_pathway=False,
+    structure_names=False,
+):
+    """Return peak intensities. With structure_names, also supply display text in product_label."""
+    getter = (
+        get_intensities_singlepathway
+        if is_single_pathway
+        else get_intensities_multipathway
+    )
+    return getter(db, experiment_id, cluster_id, structure_names=structure_names)
 
 
 def rotmat(deg):
@@ -480,7 +514,7 @@ def plot_spectrogram(
         {
             "x": labels_df["atomic_mass"].to_numpy(copy=True),
             "y": labels_df["intensity"].to_numpy(copy=True),
-            "text": labels_df["product_name"].to_list(),
+            "text": labels_df.get("product_label", labels_df["product_name"]).to_list(),
         },
         ["x", "y"],
         "text",
